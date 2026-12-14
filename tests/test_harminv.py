@@ -393,9 +393,11 @@ def test_invalid_arguments(kwargs, message):
 
 def test_invalid_signals():
     with pytest.raises(ValueError):
-        harminv(np.ones((5, 5)), 0.1)
+        harminv(np.ones((5, 5, 5)), 0.1)      # 2-D input means several channels
     with pytest.raises(ValueError):
         harminv(np.ones(3), 0.1)
+    with pytest.raises(ValueError):
+        harminv(np.ones((3, 2)), 0.1)
     with pytest.raises(ValueError):
         harminv(np.ones(10), -0.1)
 

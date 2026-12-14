@@ -13,6 +13,10 @@ Harmonic inversion
 
 .. autoclass:: HarmInvWarning
 
+.. autoclass:: MultiHarmInvResult
+   :members: amplitudes, ref_channel, n_channels, mode_shape, channel, mac,
+             reconstruct_all, select, refine, to_dict, from_dict
+
 .. autofunction:: harminv_window
 
 .. autofunction:: fdm_window
@@ -99,6 +103,8 @@ Plots
 .. autofunction:: pyharminv.plot.singular_value_plot
 
 .. autofunction:: pyharminv.plot.residual_plot
+
+.. autofunction:: pyharminv.plot.mode_shape_plot
 
 Datasets
 --------

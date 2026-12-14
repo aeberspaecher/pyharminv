@@ -291,6 +291,26 @@ close lines; ``select`` then drops the spurious extra modes.
 The low-level functions :func:`~pyharminv.harminv_window` and
 :func:`~pyharminv.padeapprox` are available for direct use.
 
+Several sensors
+---------------
+
+When several sensors record the same free decay, pass them together as an
+array of shape ``(N, n_channels)``. The channels are fitted with common
+frequencies, and the amplitudes of each channel form the mode shapes::
+
+    r = harminv(y, dt, tol=rel_noise, f_min=5, f_max=200)   # y.shape == (N, 3)
+    r.amplitudes            # (K, 3)
+    r.mode_shape            # normalised to a largest component of 1
+    r.mac(other_shapes)     # modal assurance criterion
+    fit = r.select(min_magnitude=0.01).refine(y, dt)   # joint maximum likelihood
+
+The result is a :class:`~pyharminv.MultiHarmInvResult`. Its inherited
+methods refer to the channel ``ref_channel`` (default 0), and
+``r.channel(a)`` gives the plain result for channel ``a``.
+:func:`pyharminv.plot.mode_shape_plot` draws the shapes. Fitting jointly is
+more accurate than any single channel and finds modes that have a node at
+some sensors (notebook 08).
+
 Example
 -------
 

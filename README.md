@@ -169,6 +169,7 @@ the executed notebooks from [`notebooks/`](https://github.com/aeberspaecher/pyha
 | [05 Stochastic subspace identification](https://github.com/aeberspaecher/pyharminv/blob/main/notebooks/05_stochastic_subspace_identification.ipynb) | SSI-Cov step by step, stabilization diagram, mode shapes, SSI-Data |
 | [06 Choosing an identification method](https://github.com/aeberspaecher/pyharminv/blob/main/notebooks/06_choosing_an_identification_method.ipynb) | `harminv` versus SSI-Cov versus SSI-Data, with a decision table |
 | [07 SSI under extreme noise](https://github.com/aeberspaecher/pyharminv/blob/main/notebooks/07_ssi_extreme_noise.ipynb) | Identification with measurement noise up to 30 times the signal |
+| [08 Several sensors](https://github.com/aeberspaecher/pyharminv/blob/main/notebooks/08_several_sensors.ipynb) | Common poles from several channels, mode shapes, joint refinement |
 
 A [course](https://aeberspaecher.github.io/pyharminv/course.html) of eight
 units in [`notebooks/course/`](https://github.com/aeberspaecher/pyharminv/tree/main/notebooks/course)

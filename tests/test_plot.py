@@ -84,3 +84,21 @@ def test_dt_required_without_info(fit):
     with pytest.raises(ValueError, match="dt"):
         residual_plot(r, x)
     residual_plot(r, x, DT)
+
+
+def test_mode_shape_plot():
+    from pyharminv import harminv
+    from pyharminv.plot import mode_shape_plot
+
+    t = 0.25 * np.arange(800)
+    shapes = np.array([[0.5, 1.0, 0.5], [1.0, 0.0, -1.0]])
+    y = np.column_stack([synthetic_signal(t, [1.0 - 0.01j, 2.0 - 0.02j], shapes[:, c],
+                                          real=True) for c in range(3)])
+    r = harminv(y, 0.25, omega_min=0.5, omega_max=3)
+    fig, ax = plt.subplots()
+    mode_shape_plot(r, positions=[0.0, 0.5, 1.0], ax=ax)
+    lines = ax.get_lines()[:2]
+    np.testing.assert_allclose(lines[0].get_ydata(), [0.5, 1.0, 0.5], atol=1e-6)
+    np.testing.assert_allclose(lines[1].get_ydata(), [1.0, 0.0, -1.0], atol=1e-6)
+    assert "complexity 0.00" in ax.get_legend().get_texts()[0].get_text()
+    plt.close(fig)

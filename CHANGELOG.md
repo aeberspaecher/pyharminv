@@ -2,6 +2,13 @@
 
 ## 1.1.0 (unreleased)
 
+* Several channels: `harminv` accepts an array of shape `(N, n_channels)`
+  and fits all channels with common poles (stacked filter-diagonalization
+  matrices, or a stacked Hankel matrix pencil for `method="pade"`). The
+  `MultiHarmInvResult` has per-channel `amplitudes`, `mode_shape`, `mac`,
+  `channel(a)` and a joint `refine` (variable projection, channels weighted
+  by their noise). New `pyharminv.plot.mode_shape_plot` and notebook 08.
+
 * `HarmInvResult.damping_ratio` and `natural_frequency` (previously only on
   `SSIResult`).
 * `HarmInvResult.table`, `to_dataframe` and `to_dict`/`from_dict`, with

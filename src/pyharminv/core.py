@@ -764,6 +764,44 @@ def _remove_duplicates(omega, source, offcentre, distance):
     return keep
 
 
+def _fdm_tiling(N, dt, lo, hi, n_windows, window_width, K, k_max, guard, density):
+    """Frequency windows and the shared basis grid of filter diagonalization."""
+    if window_width is not None and n_windows is not None:
+        raise ValueError("give either n_windows or window_width, not both")
+    M = (N - 3) // 2
+    resolution = 2 * np.pi / ((M + 1) * dt)
+    if window_width is not None:
+        n_windows = int(np.ceil((hi - lo) / window_width))
+    if n_windows is None:
+        n_basis = K if K is not None else k_max
+        width_max = n_basis * resolution / (density * (1 + 2 * guard))
+        n_windows = int(np.ceil((hi - lo) / width_max))
+    n_windows = max(1, int(n_windows))
+    width = (hi - lo) / n_windows
+
+    # one equidistant basis grid for all windows; each window uses the
+    # grid points within its range extended by the guard bands
+    if K is not None:
+        step = width * (1 + 2 * guard) / K
+    else:
+        step = resolution / density
+    ext = guard * width
+    n_grid = int(np.ceil((hi - lo + 2 * ext) / step))
+    phi0 = lo - ext + step / 2
+
+    windows, slices = [], []
+    for j in range(n_windows):
+        w_lo = lo + j * width
+        w_hi = w_lo + width
+        i0 = int(np.floor((w_lo - ext - phi0) / step + 0.5))
+        i1 = int(np.ceil((w_hi + ext - phi0) / step + 0.5))
+        slices.append(slice(max(0, i0), min(n_grid, max(i1, i0 + 2))))
+        windows.append((w_lo, w_hi))
+    return {"M": M, "resolution": resolution, "width": width, "step": step,
+            "ext": ext, "n_grid": n_grid, "phi0": phi0, "windows": windows,
+            "slices": slices}
+
+
 def harminv(signal: ArrayLike, dt: float, *, omega_min: float | None = None,
             omega_max: float | None = None, method: Literal["fdm", "pade"] = "fdm",
             n_windows: int | None = None, window_width: float | None = None,
@@ -771,13 +809,19 @@ def harminv(signal: ArrayLike, dt: float, *, omega_min: float | None = None,
             guard: float = 0.25, density: float = 1.1, min_magnitude: float | None = None,
             allow_growing: bool = False, refine_amplitudes: bool = True, t0: float = 0.0,
             pade_variant: Literal["least-squares", "robust"] = "least-squares",
-            f_min: float | None = None, f_max: float | None = None) -> HarmInvResult:
+            f_min: float | None = None, f_max: float | None = None,
+            ref_channel: int = 0) -> HarmInvResult:
     """Harmonic inversion of an equidistantly sampled signal.
 
     Parameters
     ----------
     signal : array_like
-        Real or complex samples ``c(t0 + n dt)``, ``n = 0, ..., N-1``.
+        Real or complex samples ``c(t0 + n dt)``, ``n = 0, ..., N-1``. A
+        two-dimensional array of shape ``(N, n_channels)`` holds several
+        channels that share their frequencies, e.g. several sensors in a
+        free-decay test; they are fitted together and the result is a
+        :class:`~pyharminv.multichannel.MultiHarmInvResult` with
+        per-channel amplitudes (mode shapes).
     dt : float
         Sampling interval.
     omega_min, omega_max : float, optional
@@ -835,6 +879,9 @@ def harminv(signal: ArrayLike, dt: float, *, omega_min: float | None = None,
     f_min, f_max : float, optional
         Frequency range in cycles per unit time (Hz if ``dt`` is in
         seconds), an alternative to ``omega_min`` and ``omega_max``.
+    ref_channel : int, optional
+        Several channels only: the channel that ``amplitude`` and the
+        methods of the result refer to.
 
     Returns
     -------
@@ -862,8 +909,20 @@ def harminv(signal: ArrayLike, dt: float, *, omega_min: float | None = None,
        (1997).
     """
     signal = np.asarray(signal)
+    if signal.ndim == 2:
+        if refine_amplitudes is False or pade_variant != "least-squares":
+            raise ValueError("several channels need refine_amplitudes=True and the "
+                             "least-squares Padé variant")
+        from .multichannel import _harminv_multichannel
+
+        return _harminv_multichannel(
+            signal, dt, omega_min=omega_min, omega_max=omega_max, method=method,
+            n_windows=n_windows, window_width=window_width, K=K, k_max=k_max, tol=tol,
+            guard=guard, density=density, min_magnitude=min_magnitude,
+            allow_growing=allow_growing, t0=t0, f_min=f_min, f_max=f_max,
+            ref_channel=ref_channel)
     if signal.ndim != 1:
-        raise ValueError("signal must be one-dimensional")
+        raise ValueError("signal must be one- or two-dimensional")
     _check_finite(signal)
     omega_min, omega_max = _band(omega_min, omega_max, f_min, f_max)
     N = len(signal)
@@ -895,38 +954,12 @@ def harminv(signal: ArrayLike, dt: float, *, omega_min: float | None = None,
                                          variant=pade_variant)
         windows.append((lo, hi))
     else:
-        if window_width is not None and n_windows is not None:
-            raise ValueError("give either n_windows or window_width, not both")
-        M = (N - 3) // 2
-        resolution = 2 * np.pi / ((M + 1) * dt)
-        if window_width is not None:
-            n_windows = int(np.ceil((hi - lo) / window_width))
-        if n_windows is None:
-            n_basis = K if K is not None else k_max
-            width_max = n_basis * resolution / (density * (1 + 2 * guard))
-            n_windows = int(np.ceil((hi - lo) / width_max))
-        n_windows = max(1, int(n_windows))
-        width = (hi - lo) / n_windows
-
-        # one equidistant basis grid for all windows; each window uses the
-        # grid points within its range extended by the guard bands
-        if K is not None:
-            step = width * (1 + 2 * guard) / K
-        else:
-            step = resolution / density
-        ext = guard * width
-        n_grid = int(np.ceil((hi - lo + 2 * ext) / step))
-        grid = _FDMGrid(signal_c, dt, lo - ext + step / 2, step, n_grid, M)
-
-        preps = []
-        for j in range(n_windows):
-            w_lo = lo + j * width
-            w_hi = w_lo + width
-            i0 = int(np.floor((w_lo - ext - grid.phi[0]) / step + 0.5))
-            i1 = int(np.ceil((w_hi + ext - grid.phi[0]) / step + 0.5))
-            sl = slice(max(0, i0), min(n_grid, max(i1, i0 + 2)))
-            preps.append(grid.prepare(sl))
-            windows.append((w_lo, w_hi))
+        tiling = _fdm_tiling(N, dt, lo, hi, n_windows, window_width, K, k_max,
+                             guard, density)
+        M, resolution, ext, width = (tiling[k] for k in ("M", "resolution", "ext", "width"))
+        windows = tiling["windows"]
+        grid = _FDMGrid(signal_c, dt, tiling["phi0"], tiling["step"], tiling["n_grid"], M)
+        preps = [grid.prepare(sl) for sl in tiling["slices"]]
 
         # the singular value threshold refers to the whole signal, so that
         # windows without strong lines do not fit noise
