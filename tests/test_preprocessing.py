@@ -1,8 +1,16 @@
 import numpy as np
 import pytest
 
-from pyharminv import (FIRFilter, bandpass, detrend, harminv, highpass, lowpass,
-                       remove_mean, synthetic_signal)
+from pyharminv import (
+    FIRFilter,
+    bandpass,
+    detrend,
+    harminv,
+    highpass,
+    lowpass,
+    remove_mean,
+    synthetic_signal,
+)
 
 DT = 0.1
 T = DT * np.arange(800)

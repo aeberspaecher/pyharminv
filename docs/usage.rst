@@ -6,7 +6,9 @@ Installation
 
 .. code-block:: bash
 
-   pip install .              # library only
+   # a tagged release (recommended, reproducible)
+   pip install "pyharminv @ git+https://github.com/aeberspaecher/pyharminv@v1.0.0"
+   # from a clone, with tests, docs and notebook extras
    pip install -e .[test,docs,examples]
 
 Basic use

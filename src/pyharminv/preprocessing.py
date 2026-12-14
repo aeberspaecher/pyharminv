@@ -78,7 +78,7 @@ def remove_mean(x, axis=-1):
     return x - x.mean(axis=axis, keepdims=True)
 
 
-def detrend(x, order=1, axis=-1, return_trend=False):
+def detrend(x, order=1, *, axis=-1, return_trend=False):
     """Subtract a least-squares polynomial fit.
 
     Parameters
@@ -274,7 +274,7 @@ def _check_cutoff(dt, *cutoffs):
             raise ValueError("cut-off frequencies must lie between 0 and pi/dt")
 
 
-def lowpass(dt, omega_c, transition=None, attenuation=60.0):
+def lowpass(dt, omega_c, *, transition=None, attenuation=60.0):
     """Low-pass FIR filter.
 
     Parameters
@@ -304,7 +304,7 @@ def lowpass(dt, omega_c, transition=None, attenuation=60.0):
     return FIRFilter(taps, dt)
 
 
-def highpass(dt, omega_c, transition=None, attenuation=60.0):
+def highpass(dt, omega_c, *, transition=None, attenuation=60.0):
     """High-pass FIR filter.
 
     Parameters are as for :func:`lowpass`; ``transition`` defaults to
@@ -314,8 +314,8 @@ def highpass(dt, omega_c, transition=None, attenuation=60.0):
     -----
     The response and its derivative vanish exactly at zero frequency, so
     the filter removes a constant offset and a linear trend exactly (the
-    same holds for the two-sided :func:`bandpass`): it is an alternative to :func:`detrend` whose effect on
-    the lines is known and undone by :meth:`FIRFilter.correct`.
+    same holds for the two-sided :func:`bandpass`): it is an alternative to
+    :func:`detrend` whose effect on the lines is known and undone by :meth:`FIRFilter.correct`.
     """
     _check_cutoff(dt, omega_c)
     if transition is None:
@@ -326,7 +326,7 @@ def highpass(dt, omega_c, transition=None, attenuation=60.0):
     return FIRFilter(_block_dc(taps, beta), dt)
 
 
-def bandpass(dt, omega_low, omega_high, transition=None, attenuation=60.0,
+def bandpass(dt, omega_low, omega_high, *, transition=None, attenuation=60.0,
              one_sided=False):
     """Band-pass FIR filter.
 

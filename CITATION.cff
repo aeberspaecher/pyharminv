@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use pyharminv in published work, please cite it as below."
+title: "pyharminv: harmonic inversion of signals in Python"
+type: software
+authors:
+  - family-names: Eberspaecher
+    given-names: Alex
+version: 1.0.0
+license: BSD-3-Clause
+repository-code: "https://github.com/aeberspaecher/pyharminv"
+url: "https://aeberspaecher.github.io/pyharminv/"
+abstract: >-
+  Harmonic inversion of sampled signals: decomposition into damped complex
+  exponentials with filter diagonalization and robust Padé approximants,
+  Lorentzian line fitting beyond the Fourier resolution, nonlinear
+  refinement with error bars, anti-resonances, and stochastic subspace
+  identification for output-only modal analysis.
+keywords:
+  - harmonic inversion
+  - filter diagonalization
+  - Padé approximation
+  - spectral analysis
+  - modal analysis
+  - stochastic subspace identification

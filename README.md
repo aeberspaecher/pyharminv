@@ -45,7 +45,15 @@ widths and amplitudes from short signals.
 
 ## Installation
 
-pyharminv is not on PyPI yet. Install it from GitHub:
+pyharminv is not on PyPI yet. Install a tagged release from GitHub, which
+pins the version for reproducible results:
+
+```bash
+pip install "pyharminv @ git+https://github.com/aeberspaecher/pyharminv@v1.0.0"
+```
+
+(the same line works in `requirements.txt`), or the latest development
+version:
 
 ```bash
 pip install git+https://github.com/aeberspaecher/pyharminv
@@ -206,4 +214,13 @@ the [issue tracker](https://github.com/aeberspaecher/pyharminv/issues).
 BSD 3-clause, see [`LICENSE`](https://github.com/aeberspaecher/pyharminv/blob/main/LICENSE). `src/pyharminv/pade.py` is a
 translation of `padeapprox.m` from [Chebfun](https://www.chebfun.org)
 (BSD 3-clause, see [`LICENSES/`](https://github.com/aeberspaecher/pyharminv/tree/main/LICENSES)). The earlier Python 2 code and
-the reference material are kept in `legacy/` and `references/`.
+the MATLAB originals of the Padé code are kept in `legacy/` and
+`references/`; `references/README.md` links the papers.
+
+## Contributing and citing
+
+See [`CONTRIBUTING.md`](https://github.com/aeberspaecher/pyharminv/blob/main/CONTRIBUTING.md)
+for the development setup and the API stability policy. If you use
+pyharminv in published work, please cite it as given in
+[`CITATION.cff`](https://github.com/aeberspaecher/pyharminv/blob/main/CITATION.cff)
+(GitHub's "Cite this repository" button).

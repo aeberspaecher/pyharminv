@@ -3,9 +3,17 @@ import pytest
 from scipy.linalg import eigh
 from scipy.signal import welch
 
-from pyharminv import (HarmInvResult, SSIResult, mac, output_correlation,
-                       random_vibration, ssi, ssi_cov, ssi_data,
-                       ssi_stabilization)
+from pyharminv import (
+    HarmInvResult,
+    SSIResult,
+    mac,
+    output_correlation,
+    random_vibration,
+    ssi,
+    ssi_cov,
+    ssi_data,
+    ssi_stabilization,
+)
 from pyharminv.subspace import _DataRealization
 
 METHODS = ["cov", "data"]

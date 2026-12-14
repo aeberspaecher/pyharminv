@@ -159,7 +159,7 @@ class SSIResult(HarmInvResult):
                          mode_shape=self.mode_shape[idx],
                          residue=self.residue[idx], order=self.order)
 
-    def select(self, min_magnitude=0.0, max_error=np.inf, max_rel_error=np.inf,
+    def select(self, *, min_magnitude=0.0, max_error=np.inf, max_rel_error=np.inf,
                max_width=np.inf, omega_min=-np.inf, omega_max=np.inf,
                min_damping=-np.inf, max_damping=np.inf):
         """Return the subset of modes that satisfy all given criteria.
@@ -170,9 +170,10 @@ class SSIResult(HarmInvResult):
         (often harmonic components of the excitation) and very strongly
         damped ones (noise).
         """
-        sub = HarmInvResult.select(self, min_magnitude, max_error,
-                                   max_rel_error, max_width, omega_min,
-                                   omega_max)
+        sub = HarmInvResult.select(
+            self, min_magnitude=min_magnitude, max_error=max_error,
+            max_rel_error=max_rel_error, max_width=max_width,
+            omega_min=omega_min, omega_max=omega_max)
         z = sub.damping_ratio
         return sub[(z >= min_damping) & (z <= max_damping)]
 
@@ -186,7 +187,7 @@ class SSIResult(HarmInvResult):
         e = np.exp(-1j * np.outer(tau, self.omega))
         return np.einsum("tk,kab->tab", e, self.residue).real
 
-    def psd(self, omega, full=False):
+    def psd(self, omega, *, full=False):
         """Power spectral density of the output in the identified model.
 
         This is the two-sided density
@@ -230,7 +231,8 @@ class SSIResult(HarmInvResult):
         lines = [f"SSIResult with {len(self)} modes, order {self.order}, "
                  f"{self.n_channels} channel(s), method {self.info.get('method', '?')}",
                  f"{'omega.real':>14} {'omega.imag':>14} {'zeta':>10} {'|d|':>11} {'error':>9}"]
-        for w, d, e, z in zip(self.omega, self.amplitude, self.error, self.damping_ratio):
+        for w, d, e, z in zip(self.omega, self.amplitude, self.error, self.damping_ratio,
+                              strict=True):
             lines.append(f"{w.real:14.7g} {w.imag:14.7g} {z:10.4g} {abs(d):11.4g} {e:9.2g}")
         return "\n".join(lines)
 
@@ -492,7 +494,7 @@ def _identify(real_, n, dt, ref_channel, allow_growing, omega_min, omega_max):
 
 # --- public functions ----------------------------------------------------------
 
-def ssi(y, dt, order=None, method="cov", block_rows=None, ref_channel=0,
+def ssi(y, dt, order=None, *, method="cov", block_rows=None, ref_channel=0,
         omega_min=None, omega_max=None, allow_growing=False):
     """Output-only modal identification by stochastic subspace identification.
 
@@ -624,7 +626,7 @@ class Stabilization:
     def poles(self, stable_only=False):
         """All poles as arrays ``(order, omega, damping_ratio, stable)``."""
         o, w, z, s = [], [], [], []
-        for k, (n, r) in enumerate(zip(self.orders, self.results)):
+        for k, (n, r) in enumerate(zip(self.orders, self.results, strict=True)):
             st = self.stable(k)
             if stable_only:
                 r = r[st]
@@ -636,7 +638,7 @@ class Stabilization:
         cat = np.concatenate
         return cat(o), cat(w), cat(z), cat(s)
 
-    def plot(self, ax=None, frequency_unit="angular", **kwargs):
+    def plot(self, ax=None, *, frequency_unit="angular", **kwargs):
         """Draw the stabilization diagram with matplotlib.
 
         Stable poles are drawn as filled circles, poles stable in frequency
@@ -649,7 +651,7 @@ class Stabilization:
         if ax is None:
             ax = plt.gca()
         scale = 1 / (2 * np.pi) if frequency_unit == "Hz" else 1.0
-        for k, (n, r) in enumerate(zip(self.orders, self.results)):
+        for k, (n, r) in enumerate(zip(self.orders, self.results, strict=True)):
             f = r.omega.real * scale
             st = self.stable(k)
             sf = self.stable_frequency[k] & ~st
@@ -662,7 +664,7 @@ class Stabilization:
         return ax
 
 
-def ssi_stabilization(y, dt, orders, method="cov", block_rows=None,
+def ssi_stabilization(y, dt, orders, *, method="cov", block_rows=None,
                       freq_tol=0.01, damping_tol=0.05, mac_tol=0.98,
                       ref_channel=0, omega_min=None, omega_max=None):
     """Identify the modes for a range of model orders.

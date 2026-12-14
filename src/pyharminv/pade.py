@@ -93,7 +93,7 @@ class PadeResult:
         return np.polyval(self.a[::-1], x) / np.polyval(self.b[::-1], x)
 
 
-def padeapprox(f, m, n, tol=1e-14, residues="analytic"):
+def padeapprox(f, m, n, *, tol=1e-14, residues="analytic"):
     """Compute a robust type (m, n) Padé approximant.
 
     Parameters
