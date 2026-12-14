@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .fdm import _FDMGrid, _fdm_solve
+from .fdm import _fdm_solve, _FDMGrid
 from .pade import padeapprox
 
 __all__ = ["HarmInvResult", "harminv", "harminv_window"]
@@ -126,7 +126,7 @@ class HarmInvResult:
                              self.error[idx], self.real, self.t0,
                              dict(self.info))
 
-    def select(self, min_magnitude=0.0, max_error=np.inf, max_rel_error=np.inf,
+    def select(self, *, min_magnitude=0.0, max_error=np.inf, max_rel_error=np.inf,
                max_width=np.inf, omega_min=-np.inf, omega_max=np.inf):
         """Return the subset of modes that satisfy all given criteria.
 
@@ -166,7 +166,7 @@ class HarmInvResult:
         s = self.modes(t).sum(axis=1)
         return s.real if self.real else s
 
-    def refine(self, signal, dt, max_modes=100, **kwargs):
+    def refine(self, signal, dt, *, max_modes=100, **kwargs):
         """Polish all modes by nonlinear least squares on the full signal.
 
         Harmonic inversion gives frequencies and amplitudes close to the
@@ -286,7 +286,7 @@ class HarmInvResult:
                                     0.5j * np.conj(self.amplitude)]))
         return self.omega, 1j * self.amplitude
 
-    def zeros(self, residual=0.0, max_abs=None):
+    def zeros(self, *, residual=0.0, max_abs=None):
         """Complex zeros of :meth:`spectrum`, the anti-resonances.
 
         The spectrum of the fitted signal is a rational function, a sum of
@@ -369,9 +369,11 @@ class HarmInvResult:
                 "area": np.pi * height * gamma / 2}
 
     def __repr__(self):
-        lines = [f"HarmInvResult with {len(self)} modes ({'real' if self.real else 'complex'} signal)",
-                 f"{'omega.real':>14} {'omega.imag':>14} {'Q':>10} {'|d|':>11} {'arg d':>8} {'error':>9}"]
-        for w, d, e, q in zip(self.omega, self.amplitude, self.error, self.Q):
+        kind = "real" if self.real else "complex"
+        lines = [f"HarmInvResult with {len(self)} modes ({kind} signal)",
+                 f"{'omega.real':>14} {'omega.imag':>14} {'Q':>10} {'|d|':>11} "
+                 f"{'arg d':>8} {'error':>9}"]
+        for w, d, e, q in zip(self.omega, self.amplitude, self.error, self.Q, strict=True):
             lines.append(f"{w.real:14.7g} {w.imag:14.7g} {q:10.4g} {abs(d):11.4g} "
                          f"{np.angle(d):8.4f} {e:9.2g}")
         return "\n".join(lines)
@@ -441,7 +443,7 @@ def _lsq_pade_modes(c, dt, L, tol):
     return omega[ok], d[ok]
 
 
-def harminv_window(c, dt, K=None, tol=1e-10, error_estimate=True,
+def harminv_window(c, dt, *, K=None, tol=1e-10, error_estimate=True,
                    variant="least-squares"):
     """Harmonic inversion of a signal with Padé approximants, without windows.
 
@@ -602,7 +604,7 @@ def _remove_duplicates(omega, source, offcentre, distance):
     return keep
 
 
-def harminv(signal, dt, omega_min=None, omega_max=None, method="fdm",
+def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
             n_windows=None, window_width=None, K=None, k_max=150, tol=1e-10,
             guard=0.25, density=1.1, min_magnitude=None, allow_growing=False,
             refine_amplitudes=True, t0=0.0, pade_variant="least-squares"):
@@ -751,7 +753,7 @@ def harminv(signal, dt, omega_min=None, omega_max=None, method="fdm",
         # window boundary is never missed, and resolve duplicates below
         margin = 0.5 * ext
         omegas, amps, errors, offcentre = [], [], [], []
-        for prep, (w_lo, w_hi) in zip(preps, windows):
+        for prep, (w_lo, w_hi) in zip(preps, windows, strict=True):
             w, d, e = _fdm_solve(prep, tol * s_ref)
             inside = (w.real >= w_lo - margin) & (w.real <= w_hi + margin)
             omegas.append(w[inside])

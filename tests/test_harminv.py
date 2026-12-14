@@ -2,8 +2,14 @@ import numpy as np
 import pytest
 from scipy.optimize import curve_fit
 
-from pyharminv import (HarmInvResult, fdm_window, harminv, harminv_window, lorentzian,
-                       synthetic_signal)
+from pyharminv import (
+    HarmInvResult,
+    fdm_window,
+    harminv,
+    harminv_window,
+    lorentzian,
+    synthetic_signal,
+)
 from pyharminv.fdm import fdm_matrices
 from pyharminv.signals import random_modes
 

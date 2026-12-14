@@ -149,7 +149,7 @@ def _fdm_solve(prep, threshold):
     return omega[ok], d[ok], error[ok]
 
 
-def fdm_window(c, dt, omega_lo, omega_hi, n_basis=None, density=1.1,
+def fdm_window(c, dt, omega_lo, omega_hi, *, n_basis=None, density=1.1,
                tol=1e-10, threshold=None):
     """Harmonic inversion in a frequency window with filter diagonalization.
 

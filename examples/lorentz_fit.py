@@ -33,7 +33,7 @@ modes = result.select(min_magnitude=0.05)
 print(modes)
 
 lines = modes.lorentzians()
-for c, g, h in zip(lines["center"], lines["fwhm"], lines["height"]):
+for c, g, h in zip(lines["center"], lines["fwhm"], lines["height"], strict=True):
     print(f"Lorentzian: center {c:8.4f}  FWHM {g:7.4f}  height {h:8.3f}")
 
 # real part of the one-sided Fourier transform of the data
@@ -56,7 +56,7 @@ ax1.legend()
 inset = ax1.inset_axes([0.55, 0.35, 0.4, 0.35])
 zoom = (w > 7.9) & (w < 8.8)
 inset.plot(w[zoom], spectrum.real[zoom], color="0.6", lw=2.5)
-for c, g, h in zip(lines["center"], lines["fwhm"], lines["height"]):
+for c, g, h in zip(lines["center"], lines["fwhm"], lines["height"], strict=True):
     if 7.9 < c < 8.8:
         inset.plot(w[zoom], lorentzian(w[zoom], c, g, h), "--", lw=1)
 inset.set_title("overlapping pair", fontsize=9)

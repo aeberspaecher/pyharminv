@@ -10,14 +10,21 @@ covariance-driven and the data-driven variant) identifies the modes from
 the response alone.
 """
 
-from .fdm import fdm_window
 from .core import HarmInvResult, harminv, harminv_window
+from .fdm import fdm_window
 from .pade import PadeResult, padeapprox, taylor_coeffs
-from .preprocessing import (FIRFilter, bandpass, detrend, highpass, lowpass,
-                            remove_mean)
+from .preprocessing import FIRFilter, bandpass, detrend, highpass, lowpass, remove_mean
 from .signals import lorentzian, random_vibration, synthetic_signal
-from .subspace import (SSIResult, Stabilization, mac, output_correlation, ssi, ssi_cov,
-                  ssi_data, ssi_stabilization)
+from .subspace import (
+                            SSIResult,
+                            Stabilization,
+                            mac,
+                            output_correlation,
+                            ssi,
+                            ssi_cov,
+                            ssi_data,
+                            ssi_stabilization,
+)
 
 __version__ = "1.0.0"
 
