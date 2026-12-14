@@ -8,6 +8,9 @@
   `MultiHarmInvResult` has per-channel `amplitudes`, `mode_shape`, `mac`,
   `channel(a)` and a joint `refine` (variable projection, channels weighted
   by their noise). New `pyharminv.plot.mode_shape_plot` and notebook 08.
+* `esprit` (total or ordinary least squares ESPRIT, one or several channels)
+  and `era` (eigensystem realization algorithm for impulse responses with
+  several outputs and inputs), returning the same result classes.
 
 * `HarmInvResult.damping_ratio` and `natural_frequency` (previously only on
   `SSIResult`).

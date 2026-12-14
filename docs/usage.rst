@@ -311,6 +311,22 @@ methods refer to the channel ``ref_channel`` (default 0), and
 more accurate than any single channel and finds modes that have a node at
 some sensors (notebook 08).
 
+ESPRIT and ERA
+--------------
+
+Two classic subspace methods are available with the same result classes,
+for comparison and cross-checks: :func:`~pyharminv.esprit` (total least
+squares ESPRIT, one or several channels) and :func:`~pyharminv.era` (the
+eigensystem realization algorithm for impulse responses with several
+outputs and inputs, shape ``(N, n_out, n_in)``)::
+
+    r_esprit = esprit(x, dt, tol=rel_noise)
+    r_era = era(h, dt, order=12)          # h.shape == (N, n_out, n_in)
+
+On the same data their accuracy is close to that of :func:`~pyharminv.harminv`
+(ERA somewhat lower); unlike ``harminv`` they solve one global problem, so
+they suit records of up to a few thousand samples.
+
 Example
 -------
 

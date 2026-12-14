@@ -10,6 +10,7 @@ covariance-driven and the data-driven variant) identifies the modes from
 the response alone.
 """
 
+from .classic import era, esprit
 from .core import HarmInvResult, HarmInvWarning, harminv, harminv_window
 from .fdm import fdm_window
 from .multichannel import MultiHarmInvResult
@@ -31,7 +32,7 @@ __version__ = "1.0.0"
 
 __all__ = ["FIRFilter", "HarmInvResult", "HarmInvWarning", "MultiHarmInvResult", "PadeResult",
            "SSIResult",
-           "Stabilization", "bandpass", "detrend", "fdm_window", "harminv",
+           "Stabilization", "bandpass", "detrend", "era", "esprit", "fdm_window", "harminv",
            "harminv_window", "highpass", "lorentzian", "lowpass", "mac",
            "output_correlation", "padeapprox", "random_vibration",
            "remove_mean", "ssi", "ssi_cov", "ssi_data", "ssi_stabilization",

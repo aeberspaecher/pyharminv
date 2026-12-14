@@ -21,6 +21,18 @@ Harmonic inversion
 
 .. autofunction:: fdm_window
 
+ESPRIT and ERA
+--------------
+
+.. automodule:: pyharminv.classic
+   :no-members:
+
+.. currentmodule:: pyharminv
+
+.. autofunction:: esprit
+
+.. autofunction:: era
+
 Padé approximation
 ------------------
 

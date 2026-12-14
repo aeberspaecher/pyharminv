@@ -392,6 +392,21 @@ def _harminv_multichannel(signal: np.ndarray, dt: float, *, omega_min, omega_max
     else:
         raise ValueError(f"unknown method {method!r}")
 
+    return _finalize(omega, err, chans, dt, real=real, lo=lo, hi=hi,
+                     allow_growing=allow_growing, min_magnitude=min_magnitude, t0=t0,
+                     ref_channel=ref_channel,
+                     info={"method": method, "windows": windows, "tol": tol, "dt": dt,
+                           "n_channels": n_ch, **diagnostics})
+
+
+def _finalize(omega, err, chans, dt, *, real, lo, hi, allow_growing, min_magnitude, t0,
+              ref_channel, info):
+    """Candidate poles to a result: band, mirror images, amplitudes, selection.
+
+    ``chans`` has shape ``(n_channels, N)``.
+    """
+    n_ch, N = chans.shape
+    nyq = np.pi / dt
     zero_tol = 1e-8 * nyq
     if real:
         omega = np.where(np.abs(omega.real) < zero_tol, 1j * omega.imag, omega)
@@ -411,7 +426,8 @@ def _harminv_multichannel(signal: np.ndarray, dt: float, *, omega_min, omega_max
         amps = np.zeros((0, n_ch), complex)
 
     # a mode is kept if it is significant in at least one channel
-    rel = np.abs(amps) / np.max(np.abs(chans), axis=1)[None, :]
+    peak = np.max(np.abs(chans), axis=1)
+    rel = np.abs(amps) / np.where(peak > 0, peak, 1.0)[None, :]
     if min_magnitude is None:
         keep = np.max(rel, axis=1, initial=0.0) >= 1e-8
     else:
@@ -422,7 +438,5 @@ def _harminv_multichannel(signal: np.ndarray, dt: float, *, omega_min, omega_max
 
     order = np.argsort(omega.real)
     return MultiHarmInvResult(omega=omega[order], amplitude=amps[order, ref_channel],
-                              error=err[order], real=real, t0=t0,
-                              info={"method": method, "windows": windows, "tol": tol,
-                                    "dt": dt, "n_channels": n_ch, **diagnostics},
+                              error=err[order], real=real, t0=t0, info=info,
                               amplitudes=amps[order], ref_channel=ref_channel)
