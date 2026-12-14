@@ -70,6 +70,24 @@ standard deviations ``frequency_std``, ``width_std``, ``Q_std`` and
 ``magnitude_std``, which is what high-Q resonators and damping estimates
 usually need.
 
+Plots
+-----
+
+:mod:`pyharminv.plot` (needs matplotlib, ``pip install .[plot]``) draws the
+four pictures that explain a result: the data spectrum with the fit, the
+modes in the complex plane, the singular values with the ``tol`` cut, and
+the residual.
+
+.. code-block:: python
+
+   from pyharminv.plot import overview, pole_plot
+
+   overview(result, x)                 # all four in one figure
+   pole_plot(result, plane="z")        # poles around the unit circle
+
+Each function also draws into a given ``ax`` and accepts matplotlib style
+arguments.
+
 Diagnostic warnings
 -------------------
 

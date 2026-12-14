@@ -472,7 +472,7 @@ def _identify(real_, n, dt, ref_channel, allow_growing, omega_min, omega_max):
         raise ValueError("ref_channel out of range")
     return SSIResult(omega=omega, amplitude=M[:, ref_channel, ref_channel],
                      error=error, real=True, t0=0.0,
-                     info={"method": real_.method, "block_rows": real_.i,
+                     info={"method": real_.method, "block_rows": real_.i, "dt": dt,
                            "singular_values": real_.s, "ref_channel": ref_channel,
                            "A": A, "C": C, "G": G, "R0": getattr(real_, "R0", None)},
                      mode_shape=_normalise_shapes(phi), residue=M, order=n)
@@ -712,5 +712,5 @@ def ssi_stabilization(y, dt, orders, *, method="cov", block_rows=None,
         ss.append(m_ok & f_ok)
         prev = r
     return Stabilization(orders, results, sf, sd, ss,
-                         info={"method": real_.method, "block_rows": real_.i,
+                         info={"method": real_.method, "block_rows": real_.i, "dt": dt,
                                "singular_values": real_.s})

@@ -14,6 +14,9 @@
   suggested value), strong lines near the Nyquist frequency, offsets and
   slow trends, discarded strong growing modes.
 * NaN and infinite samples raise a `ValueError`.
+* `pyharminv.plot`: `spectrum_plot`, `pole_plot` (complex frequency plane
+  or z-plane), `singular_value_plot` (with the `tol` cut) and
+  `residual_plot`, and `overview` with all four. New extra `[plot]`.
 * Fixed: undamped modes (a pure tone, an offset) whose growth rate came out
   at rounding level were discarded as growing, so `harminv` returned no
   modes for a pure cosine and biased amplitudes for a signal with an offset.

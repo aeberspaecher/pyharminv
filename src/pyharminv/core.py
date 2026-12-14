@@ -989,7 +989,7 @@ def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
     return HarmInvResult(omega=omega[order], amplitude=amp[order],
                          error=err[order], real=real, t0=t0,
                          info={"method": method, "windows": windows,
-                               "tol": tol, **diagnostics})
+                               "tol": tol, "dt": dt, **diagnostics})
 
 
 def _check_result(omega, amp, err, real, dt, N):
