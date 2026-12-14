@@ -11,7 +11,8 @@ Four pictures explain almost every harmonic inversion result:
   the noise floor;
 * :func:`residual_plot`: what the fit leaves unexplained.
 
-:func:`overview` draws all four in one figure. Every function draws into
+:func:`overview` draws all four in one figure. For several channels,
+:func:`mode_shape_plot` draws the mode shapes. Every function draws into
 ``ax`` (default: the current axes), returns the axes and passes extra
 keyword arguments to the main matplotlib call, so the style can be changed.
 """
@@ -31,8 +32,8 @@ if TYPE_CHECKING:
 
     from .core import HarmInvResult
 
-__all__ = ["overview", "pole_plot", "residual_plot", "singular_value_plot",
-           "spectrum_plot"]
+__all__ = ["mode_shape_plot", "overview", "pole_plot", "residual_plot",
+           "singular_value_plot", "spectrum_plot"]
 
 # colours: data in a neutral grey, the fit and confident modes in one accent,
 # a second accent for residuals and the tol cut
@@ -333,3 +334,54 @@ def overview(result: HarmInvResult, signal: ArrayLike, dt: float | None = None, 
     singular_value_plot(signal, tol, ax=axs[1, 0])
     residual_plot(result, signal, dt, ax=axs[1, 1])
     return fig
+
+
+def mode_shape_plot(result: Any, *, positions: ArrayLike | None = None,
+                    modes: ArrayLike | None = None, ax: Axes | None = None,
+                    frequency_unit: Literal["angular", "Hz"] = "angular",
+                    **kwargs: Any) -> Axes:
+    """Mode shapes over the sensor positions.
+
+    Each complex mode shape is rotated so that it is as real as possible
+    (for a lightly damped structure with proportional damping it is real up
+    to a common phase) and drawn as its real part, normalised to a largest
+    component of 1. The legend gives each mode's frequency and the
+    *complexity*, the fraction of the shape that the rotation leaves in the
+    imaginary part: near 0 for a normal mode, larger for noisy or
+    non-proportionally damped ones.
+
+    Parameters
+    ----------
+    result : MultiHarmInvResult or SSIResult
+        Anything with ``mode_shape`` (shape ``(K, n_channels)``) and ``omega``.
+    positions : array_like, optional
+        Sensor positions for the horizontal axis; default 0, 1, 2, ...
+    modes : array_like of int, optional
+        Which modes to draw; default all.
+    """
+    ax = _axes(ax)
+    shapes = np.atleast_2d(np.asarray(result.mode_shape))
+    K, n = shapes.shape
+    x = np.arange(n) if positions is None else np.asarray(positions, float)
+    idx = np.arange(K) if modes is None else np.atleast_1d(modes)
+    scale = _unit_scale(frequency_unit)
+    unit = "Hz" if frequency_unit == "Hz" else "rad/time"
+    for k in idx:
+        phi = shapes[k]
+        # the rotation that maximises the real part: half the angle of sum(phi^2)
+        rot = np.exp(-0.5j * np.angle(np.sum(phi ** 2)))
+        v = phi * rot
+        big = np.argmax(np.abs(v.real))
+        if v.real[big] < 0:
+            v = -v
+        norm = np.max(np.abs(v.real)) or 1.0
+        complexity = float(np.linalg.norm(v.imag) / (np.linalg.norm(v) or 1.0))
+        ax.plot(x, v.real / norm, "o-", ms=5, lw=1.5,
+                label=f"{result.omega[k].real * scale:.4g} {unit}  "
+                      f"(complexity {complexity:.2f})", **kwargs)
+    ax.axhline(0, color=_FAINT, lw=0.8, zorder=0)
+    ax.set_xlabel("sensor position" if positions is not None else "channel")
+    ax.set_ylabel("mode shape (normalised)")
+    ax.legend(fontsize="small")
+    _quiet(ax)
+    return ax

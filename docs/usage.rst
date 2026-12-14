@@ -291,6 +291,65 @@ close lines; ``select`` then drops the spurious extra modes.
 The low-level functions :func:`~pyharminv.harminv_window` and
 :func:`~pyharminv.padeapprox` are available for direct use.
 
+Several sensors
+---------------
+
+When several sensors record the same free decay, pass them together as an
+array of shape ``(N, n_channels)``. The channels are fitted with common
+frequencies, and the amplitudes of each channel form the mode shapes::
+
+    r = harminv(y, dt, tol=rel_noise, f_min=5, f_max=200)   # y.shape == (N, 3)
+    r.amplitudes            # (K, 3)
+    r.mode_shape            # normalised to a largest component of 1
+    r.mac(other_shapes)     # modal assurance criterion
+    fit = r.select(min_magnitude=0.01).refine(y, dt)   # joint maximum likelihood
+
+The result is a :class:`~pyharminv.MultiHarmInvResult`. Its inherited
+methods refer to the channel ``ref_channel`` (default 0), and
+``r.channel(a)`` gives the plain result for channel ``a``.
+:func:`pyharminv.plot.mode_shape_plot` draws the shapes. Fitting jointly is
+more accurate than any single channel and finds modes that have a node at
+some sensors (notebook 08).
+
+ESPRIT and ERA
+--------------
+
+Two classic subspace methods are available with the same result classes,
+for comparison and cross-checks: :func:`~pyharminv.esprit` (total least
+squares ESPRIT, one or several channels) and :func:`~pyharminv.era` (the
+eigensystem realization algorithm for impulse responses with several
+outputs and inputs, shape ``(N, n_out, n_in)``)::
+
+    r_esprit = esprit(x, dt, tol=rel_noise)
+    r_era = era(h, dt, order=12)          # h.shape == (N, n_out, n_in)
+
+On the same data their accuracy is close to that of :func:`~pyharminv.harminv`
+(ERA somewhat lower); unlike ``harminv`` they solve one global problem, so
+they suit records of up to a few thousand samples.
+
+Following modes over time
+-------------------------
+
+When frequencies drift, as in structural health monitoring over seasons,
+machine run-ups, or a tuning fork whose pitch glides as it decays,
+:func:`~pyharminv.track_modes` fits overlapping windows of a long record
+and links the modes of consecutive windows into tracks::
+
+    from pyharminv import datasets, track_modes
+
+    fork = datasets.tuning_fork()
+    tracks = track_modes(fork.data, fork.dt, window=1.0, step=0.5,
+                         f_min=400, f_max=480, tol=1e-2)
+    tracks = tracks.select(min_coverage=0.5)   # drop short-lived noise
+    tracks.plot("frequency")                   # or "damping_ratio", "Q", "width"
+
+``tracks.frequency``, ``damping_ratio`` and ``Q`` are arrays of shape
+``(n_windows, n_tracks)`` with ``nan`` where a track was not found. A mode
+continues its track if its complex frequency moved by less than
+``max_jump`` (default a quarter of the Fourier resolution of a window) and
+it was missing in at most ``max_gap`` windows. Pass ``fit`` to use another
+method per window, for example ``ssi`` for noise-driven data.
+
 Example
 -------
 

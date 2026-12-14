@@ -17,3 +17,4 @@ install the extras with ``pip install -e .[examples]``.
    notebooks/05_stochastic_subspace_identification
    notebooks/06_choosing_an_identification_method
    notebooks/07_ssi_extreme_noise
+   notebooks/08_several_sensors
