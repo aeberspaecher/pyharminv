@@ -34,13 +34,20 @@ References
    signals and its applications", J. Chem. Phys. 107, 6756 (1997).
 """
 
+from __future__ import annotations
+
 import warnings
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from .fdm import _fdm_solve, _FDMGrid
 from .pade import padeapprox
+
+if TYPE_CHECKING:
+    import pandas
 
 __all__ = ["HarmInvResult", "HarmInvWarning", "harminv", "harminv_window"]
 
@@ -126,42 +133,42 @@ class HarmInvResult:
     t0: float = 0.0
     info: dict = field(default_factory=dict, repr=False)
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.omega)
 
     @property
-    def center(self):
+    def center(self) -> np.ndarray:
         """Line centres ``Re(omega)`` (angular frequency)."""
         return self.omega.real
 
     @property
-    def frequency(self):
+    def frequency(self) -> np.ndarray:
         """Line centres in cycles per unit time, ``Re(omega) / (2 pi)``."""
         return self.omega.real / (2 * np.pi)
 
     @property
-    def decay_rate(self):
+    def decay_rate(self) -> np.ndarray:
         """Amplitude decay rates ``-Im(omega)``."""
         return -self.omega.imag
 
     @property
-    def width(self):
+    def width(self) -> np.ndarray:
         """Full widths at half maximum ``Gamma = -2 Im(omega)``."""
         return -2 * self.omega.imag
 
     @property
-    def Q(self):
+    def Q(self) -> np.ndarray:
         """Quality factors ``Re(omega) / Gamma``."""
         with np.errstate(divide="ignore", invalid="ignore"):
             return self.omega.real / self.width
 
     @property
-    def natural_frequency(self):
+    def natural_frequency(self) -> np.ndarray:
         """Undamped natural angular frequencies ``abs(omega)``."""
         return np.abs(self.omega)
 
     @property
-    def damping_ratio(self):
+    def damping_ratio(self) -> np.ndarray:
         """Damping ratios ``zeta = -Im(omega) / abs(omega)``.
 
         For a mode of a damped oscillator ``x'' + 2 zeta w0 x' + w0^2 x``
@@ -171,23 +178,24 @@ class HarmInvResult:
             return -self.omega.imag / np.abs(self.omega)
 
     @property
-    def magnitude(self):
+    def magnitude(self) -> np.ndarray:
         """Absolute values of the amplitudes."""
         return np.abs(self.amplitude)
 
     @property
-    def phase(self):
+    def phase(self) -> np.ndarray:
         """Phases of the amplitudes."""
         return np.angle(self.amplitude)
 
-    def __getitem__(self, idx):
+    def __getitem__(self, idx: Any) -> HarmInvResult:
         idx = np.atleast_1d(np.arange(len(self))[idx])
         return HarmInvResult(self.omega[idx], self.amplitude[idx],
                              self.error[idx], self.real, self.t0,
                              dict(self.info))
 
-    def select(self, *, min_magnitude=0.0, max_error=np.inf, max_rel_error=np.inf,
-               max_width=np.inf, omega_min=-np.inf, omega_max=np.inf):
+    def select(self, *, min_magnitude: float = 0.0, max_error: float = np.inf,
+               max_rel_error: float = np.inf, max_width: float = np.inf,
+               omega_min: float = -np.inf, omega_max: float = np.inf) -> HarmInvResult:
         """Return the subset of modes that satisfy all given criteria.
 
         Parameters
@@ -212,12 +220,12 @@ class HarmInvResult:
                 & (self.center >= omega_min) & (self.center <= omega_max))
         return self[mask]
 
-    def modes(self, t):
+    def modes(self, t: ArrayLike) -> np.ndarray:
         """Contribution of each mode at times ``t``, shape ``(len(t), K)``."""
         t = np.asarray(t, dtype=float)
         return self.amplitude * np.exp(-1j * np.outer(t - self.t0, self.omega))
 
-    def reconstruct(self, t):
+    def reconstruct(self, t: ArrayLike) -> np.ndarray:
         """Evaluate the fitted signal at times ``t``.
 
         Returns a real array for real input signals and a complex array
@@ -226,7 +234,8 @@ class HarmInvResult:
         s = self.modes(t).sum(axis=1)
         return s.real if self.real else s
 
-    def refine(self, signal, dt, *, max_modes=100, **kwargs):
+    def refine(self, signal: ArrayLike, dt: float, *, max_modes: int = 100, **kwargs: Any
+              ) -> HarmInvResult:
         """Polish all modes by nonlinear least squares on the full signal.
 
         Harmonic inversion gives frequencies and amplitudes close to the
@@ -335,7 +344,7 @@ class HarmInvResult:
                              error=omega_std[order], real=self.real,
                              t0=self.t0, info=info)
 
-    def spectrum(self, omega):
+    def spectrum(self, omega: ArrayLike) -> np.ndarray:
         """Complex spectrum of the fitted signal.
 
         This is the one-sided Fourier transform
@@ -360,7 +369,7 @@ class HarmInvResult:
                                     0.5j * np.conj(self.amplitude)]))
         return self.omega, 1j * self.amplitude
 
-    def zeros(self, *, residual=0.0, max_abs=None):
+    def zeros(self, *, residual: complex = 0.0, max_abs: float | None = None) -> np.ndarray:
         """Complex zeros of :meth:`spectrum`, the anti-resonances.
 
         The spectrum of the fitted signal is a rational function, a sum of
@@ -421,7 +430,7 @@ class HarmInvResult:
             z = z[z.real >= 0]
         return z[np.argsort(z.real)]
 
-    def table(self, frequency_unit="angular"):
+    def table(self, frequency_unit: Literal["angular", "Hz"] = "angular") -> dict[str, np.ndarray]:
         """Mode parameters as a dictionary of columns.
 
         Parameters
@@ -453,7 +462,8 @@ class HarmInvResult:
                         magnitude_std=self.info["amplitude_std"])
         return cols
 
-    def to_dataframe(self, frequency_unit="angular"):
+    def to_dataframe(self, frequency_unit: Literal["angular", "Hz"] = "angular"
+                    ) -> pandas.DataFrame:
         """Mode parameters as a :class:`pandas.DataFrame`, one row per mode.
 
         The columns are those of :meth:`table`; pandas must be installed.
@@ -466,7 +476,7 @@ class HarmInvResult:
         df.index.name = "mode"
         return df
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, Any]:
         """JSON-serialisable representation of the modes.
 
         Complex numbers are split into real and imaginary parts and ``nan``
@@ -485,7 +495,7 @@ class HarmInvResult:
                 "t0": float(self.t0)}
 
     @classmethod
-    def from_dict(cls, data):
+    def from_dict(cls, data: dict[str, Any]) -> HarmInvResult:
         """Rebuild a result written by :meth:`to_dict`."""
         def arr(key):
             return np.array([np.nan if v is None else v for v in data[key]], float)
@@ -495,7 +505,7 @@ class HarmInvResult:
                    error=arr("error"), real=bool(data["real"]),
                    t0=float(data["t0"]))
 
-    def lorentzians(self):
+    def lorentzians(self) -> dict[str, np.ndarray]:
         """Lorentzian line parameters of the modes.
 
         Returns
@@ -591,8 +601,10 @@ def _lsq_pade_modes(c, dt, L, tol):
     return omega[ok], d[ok]
 
 
-def harminv_window(c, dt, *, K=None, tol=1e-10, error_estimate=True,
-                   variant="least-squares"):
+def harminv_window(c: ArrayLike, dt: float, *, K: int | None = None, tol: float = 1e-10,
+                   error_estimate: bool = True,
+                   variant: Literal["least-squares", "robust"] = "least-squares"
+                  ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Harmonic inversion of a signal with Padé approximants, without windows.
 
     Fits ``c_n = sum_k d_k exp(-1j * omega_k * n * dt)`` by reading the
@@ -752,11 +764,14 @@ def _remove_duplicates(omega, source, offcentre, distance):
     return keep
 
 
-def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
-            n_windows=None, window_width=None, K=None, k_max=150, tol=1e-10,
-            guard=0.25, density=1.1, min_magnitude=None, allow_growing=False,
-            refine_amplitudes=True, t0=0.0, pade_variant="least-squares",
-            f_min=None, f_max=None):
+def harminv(signal: ArrayLike, dt: float, *, omega_min: float | None = None,
+            omega_max: float | None = None, method: Literal["fdm", "pade"] = "fdm",
+            n_windows: int | None = None, window_width: float | None = None,
+            K: int | None = None, k_max: int = 150, tol: float = 1e-10,
+            guard: float = 0.25, density: float = 1.1, min_magnitude: float | None = None,
+            allow_growing: bool = False, refine_amplitudes: bool = True, t0: float = 0.0,
+            pade_variant: Literal["least-squares", "robust"] = "least-squares",
+            f_min: float | None = None, f_max: float | None = None) -> HarmInvResult:
     """Harmonic inversion of an equidistantly sampled signal.
 
     Parameters
@@ -920,7 +935,7 @@ def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
         # accept modes slightly beyond each window, so that a line on a
         # window boundary is never missed, and resolve duplicates below
         margin = 0.5 * ext
-        omegas, amps, errors, offcentre = [], [], [], []
+        omegas, amps, errors, offcentres = [], [], [], []
         n_kept = sum(int(np.sum(p["s"] > tol * s_ref)) for p in preps)
         n_basis_total = sum(len(p["s"]) for p in preps)
         rank_fraction = n_kept / n_basis_total
@@ -938,11 +953,11 @@ def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
             omegas.append(w[inside])
             amps.append(d[inside])
             errors.append(e[inside])
-            offcentre.append(np.abs(w[inside].real - 0.5 * (w_lo + w_hi)) / width)
+            offcentres.append(np.abs(w[inside].real - 0.5 * (w_lo + w_hi)) / width)
         omega = np.concatenate(omegas)
         amp = np.concatenate(amps)
         err = np.concatenate(errors)
-        offcentre = np.concatenate(offcentre)
+        offcentre = np.concatenate(offcentres)
         source = np.concatenate([np.full(len(o), j) for j, o in enumerate(omegas)])
         keep = _remove_duplicates(omega, source, offcentre, resolution)
         omega, amp, err = omega[keep], amp[keep], err[keep]
@@ -989,7 +1004,7 @@ def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
     return HarmInvResult(omega=omega[order], amplitude=amp[order],
                          error=err[order], real=real, t0=t0,
                          info={"method": method, "windows": windows,
-                               "tol": tol, **diagnostics})
+                               "tol": tol, "dt": dt, **diagnostics})
 
 
 def _check_result(omega, amp, err, real, dt, N):

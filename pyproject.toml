@@ -34,7 +34,8 @@ Issues = "https://github.com/aeberspaecher/pyharminv/issues"
 Changelog = "https://github.com/aeberspaecher/pyharminv/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-test = ["pytest>=7"]
+plot = ["matplotlib>=3.7"]
+test = ["pytest>=7", "matplotlib>=3.7"]
 docs = ["sphinx>=7", "numpydoc", "matplotlib", "furo", "myst-nb>=1"]
 examples = ["matplotlib", "jupyter"]
 
@@ -58,3 +59,8 @@ extend-exclude = ["legacy", "notebooks"]
 select = ["E", "F", "W", "I", "B", "NPY"]
 # Single-letter names (l, O, ...) follow the notation of the papers.
 ignore = ["E731", "E741"]
+
+[tool.mypy]
+files = ["src/pyharminv", "tests/typing_usage.py"]
+ignore_missing_imports = true
+warn_unused_ignores = true

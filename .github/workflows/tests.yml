@@ -2,6 +2,13 @@ name: tests
 
 on: [push, pull_request]
 
+env:
+  # The tests solve many small problems, for which multithreaded BLAS is
+  # several times slower than a single thread.
+  OMP_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -10,8 +17,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install ruff
+      - run: pip install ruff mypy -e .[plot]
       - run: ruff check .
+      - name: Type check the package and typical user code
+        run: mypy
 
   test:
     runs-on: ${{ matrix.os }}
@@ -50,6 +59,19 @@ jobs:
       - run: pip install --upgrade --pre numpy scipy
       - run: pip install -e .[test]
       - run: pytest -q
+
+  reference:
+    # Live comparison with the harminv C program (Ubuntu package harminv).
+    # The stored reference results are checked in every other job too.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: sudo apt-get update && sudo apt-get install -y harminv
+      - run: pip install -e .[test]
+      - run: pytest -q tests/test_reference.py -rs
 
   coverage:
     runs-on: ubuntu-latest

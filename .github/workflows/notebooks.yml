@@ -1,0 +1,37 @@
+name: notebooks
+
+# Re-execute all notebooks weekly, so that a change in pyharminv or in its
+# dependencies that breaks them is noticed. The stored outputs are not
+# updated; run the notebooks locally and commit them for that.
+on:
+  schedule:
+    - cron: "0 5 * * 1"   # Mondays, 05:00 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "notebooks/**"
+      - ".github/workflows/notebooks.yml"
+
+jobs:
+  execute:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e .[examples] nbconvert ipykernel
+      - name: Execute every notebook
+        run: |
+          mkdir -p executed
+          for nb in notebooks/*.ipynb; do
+            echo "::group::$nb"
+            jupyter nbconvert --to notebook --execute \
+              --ExecutePreprocessor.timeout=1800 --output-dir executed "$nb"
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: executed-notebooks
+          path: executed/

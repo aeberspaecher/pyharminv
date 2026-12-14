@@ -18,7 +18,10 @@ References
    signals and its applications", J. Chem. Phys. 107, 6756 (1997).
 """
 
+from __future__ import annotations
+
 import numpy as np
+from numpy.typing import ArrayLike
 from scipy.linalg import eig, svd
 from scipy.signal import czt
 
@@ -83,7 +86,8 @@ class _FDMGrid:
         return {"U": U, "F0": F0, "W": W, "s": s, "Vh": Vh, "dt": self.dt}
 
 
-def fdm_matrices(c, dt, phi, M):
+def fdm_matrices(c: ArrayLike, dt: float, phi: ArrayLike, M: int
+                ) -> tuple[dict[int, np.ndarray], np.ndarray]:
     """Matrices ``U^(p)``, ``p = 0, 1, 2``, of the filter diagonalization method.
 
     ``U^(p)_{jl} = sum_{n,m=0}^{M} a_j^n a_l^m c_{n+m+p}`` with
@@ -149,8 +153,9 @@ def _fdm_solve(prep, threshold):
     return omega[ok], d[ok], error[ok]
 
 
-def fdm_window(c, dt, omega_lo, omega_hi, *, n_basis=None, density=1.1,
-               tol=1e-10, threshold=None):
+def fdm_window(c: ArrayLike, dt: float, omega_lo: float, omega_hi: float, *,
+               n_basis: int | None = None, density: float = 1.1, tol: float = 1e-10,
+               threshold: float | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Harmonic inversion in a frequency window with filter diagonalization.
 
     Parameters

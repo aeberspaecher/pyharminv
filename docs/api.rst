@@ -84,3 +84,18 @@ Test signals
 .. autofunction:: pyharminv.signals.random_modes
 
 .. autofunction:: random_vibration
+
+Plots
+-----
+
+.. automodule:: pyharminv.plot
+
+.. autofunction:: pyharminv.plot.overview
+
+.. autofunction:: pyharminv.plot.spectrum_plot
+
+.. autofunction:: pyharminv.plot.pole_plot
+
+.. autofunction:: pyharminv.plot.singular_value_plot
+
+.. autofunction:: pyharminv.plot.residual_plot
