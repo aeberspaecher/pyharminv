@@ -194,6 +194,33 @@ def test_stabilization(chain):
         ssi_stabilization(y, DT, [2, 400], block_rows=10)
 
 
+def test_stabilization_modes(chain):
+    y, omega = chain
+    st = ssi_stabilization(y[:30000], DT, range(4, 41, 2))
+    m = st.modes()
+    assert isinstance(m, SSIResult) and len(m) == 3 and m.n_channels == 3
+    np.testing.assert_allclose(m.natural_frequency, np.abs(omega), rtol=0.01)
+    assert (np.diag(mac(m.mode_shape, true_shapes())) > 0.99).all()
+    assert (m.info["cluster_size"] >= 0.5 * len(st.orders)).all()
+    assert m.info["frequency_std"].shape == m.info["damping_std"].shape == (3,)
+    assert set(m.info["cluster_order"]) <= set(st.orders)
+    # demanding a stable pole at every order leaves nothing
+    assert len(st.modes(min_fraction=1.0)) == 0
+    assert len(st.modes(max_damping=0.01)) == 0
+    with pytest.raises(ValueError):
+        st.modes(min_fraction=0)
+    pytest.importorskip("matplotlib")
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    _, ax = plt.subplots()
+    st.plot(ax, modes=m)
+    assert len(ax.lines) >= 3
+    plt.close("all")
+
+
 def test_mac():
     a = np.array([[1, 2, 3], [1, 0, 0]], float)
     m = mac(a)

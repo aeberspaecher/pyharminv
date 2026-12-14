@@ -461,6 +461,22 @@ frequency (``freq_tol``, default 1 %), damping ratio (``damping_tol``, 5 %)
 and, for several channels, mode shape (``mac_tol``, MAC 0.98). Physical
 modes form vertical lines of stable poles.
 
+:meth:`Stabilization.modes <pyharminv.Stabilization.modes>` reads the
+diagram automatically, as operational modal analysis software does for
+monitoring: it clusters the stable poles by natural frequency and MAC and
+keeps the clusters that appear in at least half of the orders, returning
+one representative pole per cluster:
+
+.. code-block:: python
+
+   modes = st.modes()                  # SSIResult, one pole per cluster
+   modes.info["cluster_size"]          # in how many orders each mode appeared
+   modes.info["frequency_std"]         # scatter over the cluster
+   st.plot(modes=modes)                # marks the picked modes
+
+Coloured excitation can also give stable poles; with one channel, where
+the shape criterion is missing, check weak modes by hand.
+
 Block rows and sampling
 ~~~~~~~~~~~~~~~~~~~~~~~
 
