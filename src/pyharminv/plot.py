@@ -258,9 +258,11 @@ def singular_value_plot(signal: ArrayLike, tol: float | None = None, *,
     if tol is not None:
         rank = int(np.sum(s > tol))
         ax.axhline(tol, color=_ACCENT, lw=1.0, ls="--")
-        ax.annotate(f"tol = {tol:g}: rank {rank}", (len(s), tol),
-                    xytext=(0, 4), textcoords="offset points", ha="right",
-                    va="bottom", color="#444444", fontsize="small")
+        # at the right edge of the axes, whatever x range is shown later
+        ax.annotate(f"tol = {tol:g}: rank {rank}", (1, tol),
+                    xycoords=ax.get_yaxis_transform(), xytext=(-4, 4),
+                    textcoords="offset points", ha="right", va="bottom",
+                    color="#444444", fontsize="small")
     ax.set_xlabel("index")
     ax.set_ylabel("singular value / largest")
     _quiet(ax)
