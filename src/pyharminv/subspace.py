@@ -63,12 +63,20 @@ References
    659-667 (2001).
 """
 
+from __future__ import annotations
+
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
+from numpy.typing import ArrayLike
 from scipy.linalg import qr, svd
 
 from .core import HarmInvResult, _band, _check_finite
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 __all__ = ["SSIResult", "Stabilization", "mac", "output_correlation",
            "ssi", "ssi_cov", "ssi_data", "ssi_stabilization"]
@@ -121,8 +129,8 @@ class SSIResult(HarmInvResult):
         Model order (state dimension) of the identification.
     """
 
-    mode_shape: np.ndarray = None
-    residue: np.ndarray = None
+    mode_shape: np.ndarray = None  # type: ignore[assignment]  # set in __post_init__
+    residue: np.ndarray = None  # type: ignore[assignment]
     order: int = 0
 
     def __post_init__(self):
@@ -133,20 +141,21 @@ class SSIResult(HarmInvResult):
             self.residue = self.amplitude.reshape(K, 1, 1).astype(complex)
 
     @property
-    def n_channels(self):
+    def n_channels(self) -> int:
         """Number of measured channels."""
         return self.mode_shape.shape[1]
 
-    def __getitem__(self, idx):
+    def __getitem__(self, idx: Any) -> SSIResult:
         idx = np.atleast_1d(np.arange(len(self))[idx])
         return SSIResult(self.omega[idx], self.amplitude[idx],
                          self.error[idx], self.real, self.t0, dict(self.info),
                          mode_shape=self.mode_shape[idx],
                          residue=self.residue[idx], order=self.order)
 
-    def select(self, *, min_magnitude=0.0, max_error=np.inf, max_rel_error=np.inf,
-               max_width=np.inf, omega_min=-np.inf, omega_max=np.inf,
-               min_damping=-np.inf, max_damping=np.inf):
+    def select(self, *, min_magnitude: float = 0.0, max_error: float = np.inf,
+               max_rel_error: float = np.inf, max_width: float = np.inf,
+               omega_min: float = -np.inf, omega_max: float = np.inf,
+               min_damping: float = -np.inf, max_damping: float = np.inf) -> SSIResult:
         """Return the subset of modes that satisfy all given criteria.
 
         As :meth:`pyharminv.HarmInvResult.select`, with bounds on the
@@ -160,9 +169,9 @@ class SSIResult(HarmInvResult):
             max_rel_error=max_rel_error, max_width=max_width,
             omega_min=omega_min, omega_max=omega_max)
         z = sub.damping_ratio
-        return sub[(z >= min_damping) & (z <= max_damping)]
+        return sub[(z >= min_damping) & (z <= max_damping)]  # type: ignore[return-value]
 
-    def correlation(self, tau):
+    def correlation(self, tau: ArrayLike) -> np.ndarray:
         """Model correlation matrix ``R(tau)``, shape ``(len(tau), l, l)``.
 
         Valid for ``tau >= dt``; negative lags follow from
@@ -172,7 +181,7 @@ class SSIResult(HarmInvResult):
         e = np.exp(-1j * np.outer(tau, self.omega))
         return np.einsum("tk,kab->tab", e, self.residue).real
 
-    def psd(self, omega, *, full=False):
+    def psd(self, omega: ArrayLike, *, full: bool = False) -> np.ndarray:
         """Power spectral density of the output in the identified model.
 
         This is the two-sided density
@@ -202,14 +211,14 @@ class SSIResult(HarmInvResult):
         r = self.info.get("ref_channel", 0)
         return S[..., r, r].real
 
-    def mac(self, other=None):
+    def mac(self, other: SSIResult | ArrayLike | None = None) -> np.ndarray:
         """Modal assurance criterion between the mode shapes.
 
         With no argument, the ``K x K`` auto-MAC matrix of this result;
         otherwise the MAC between these mode shapes and those of ``other``
         (an :class:`SSIResult` or an array of shapes ``(K2, l)``).
         """
-        b = self.mode_shape if other is None else getattr(other, "mode_shape", other)
+        b: Any = self.mode_shape if other is None else getattr(other, "mode_shape", other)
         return mac(self.mode_shape, b)
 
     def __repr__(self):
@@ -222,7 +231,7 @@ class SSIResult(HarmInvResult):
         return "\n".join(lines)
 
 
-def mac(phi1, phi2=None):
+def mac(phi1: ArrayLike, phi2: ArrayLike | None = None) -> np.ndarray:
     """Modal assurance criterion ``|phi1^H phi2|^2 / (|phi1|^2 |phi2|^2)``.
 
     Parameters
@@ -245,7 +254,7 @@ def mac(phi1, phi2=None):
 
 # --- correlations --------------------------------------------------------------
 
-def _as_channels(y):
+def _as_channels(y: ArrayLike) -> np.ndarray:
     y = np.asarray(y)
     if np.iscomplexobj(y):
         raise ValueError("SSI needs real signals")
@@ -262,7 +271,7 @@ def _as_channels(y):
     return y
 
 
-def output_correlation(y, n_lags, unbiased=True):
+def output_correlation(y: ArrayLike, n_lags: int, unbiased: bool = True) -> np.ndarray:
     """Output correlation matrices ``R_k = E[y_{m+k} y_m^T]``.
 
     Parameters
@@ -480,9 +489,12 @@ def _identify(real_, n, dt, ref_channel, allow_growing, omega_min, omega_max):
 
 # --- public functions ----------------------------------------------------------
 
-def ssi(y, dt, order=None, *, method="cov", block_rows=None, ref_channel=0,
-        omega_min=None, omega_max=None, allow_growing=False, f_min=None,
-        f_max=None):
+def ssi(y: ArrayLike, dt: float, order: int | None = None, *,
+        method: Literal["cov", "data", "covariance", "direct"] = "cov",
+        block_rows: int | None = None, ref_channel: int = 0,
+        omega_min: float | None = None, omega_max: float | None = None,
+        allow_growing: bool = False, f_min: float | None = None, f_max: float | None = None
+       ) -> SSIResult:
     """Output-only modal identification by stochastic subspace identification.
 
     Parameters
@@ -553,7 +565,7 @@ def ssi(y, dt, order=None, *, method="cov", block_rows=None, ref_channel=0,
                      omega_min, omega_max)
 
 
-def ssi_cov(y, dt, order=None, **kwargs):
+def ssi_cov(y: ArrayLike, dt: float, order: int | None = None, **kwargs: Any) -> SSIResult:
     """Covariance-driven SSI, ``ssi(y, dt, order, method="cov", ...)``.
 
     The output correlations ``R_1 ... R_{2i-1}`` are estimated (by FFT) and
@@ -569,7 +581,7 @@ def ssi_cov(y, dt, order=None, **kwargs):
     return ssi(y, dt, order, method="cov", **kwargs)
 
 
-def ssi_data(y, dt, order=None, **kwargs):
+def ssi_data(y: ArrayLike, dt: float, order: int | None = None, **kwargs: Any) -> SSIResult:
     """Data-driven SSI, ``ssi(y, dt, order, method="data", ...)``.
 
     The block Hankel matrix of the outputs is split into past ``Y_p`` and
@@ -610,11 +622,12 @@ class Stabilization:
     stable_shape: list
     info: dict = field(default_factory=dict, repr=False)
 
-    def stable(self, k):
+    def stable(self, k: int) -> np.ndarray:
         """Flags of the poles at ``orders[k]`` stable in all respects."""
         return self.stable_frequency[k] & self.stable_damping[k] & self.stable_shape[k]
 
-    def poles(self, stable_only=False):
+    def poles(self, stable_only: bool = False
+             ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """All poles as arrays ``(order, omega, damping_ratio, stable)``."""
         o, w, z, s = [], [], [], []
         for k, (n, r) in enumerate(zip(self.orders, self.results, strict=True)):
@@ -629,7 +642,8 @@ class Stabilization:
         cat = np.concatenate
         return cat(o), cat(w), cat(z), cat(s)
 
-    def plot(self, ax=None, *, frequency_unit="angular", **kwargs):
+    def plot(self, ax: Axes | None = None, *,
+             frequency_unit: Literal["angular", "Hz"] = "angular", **kwargs: Any) -> Axes:
         """Draw the stabilization diagram with matplotlib.
 
         Stable poles are drawn as filled circles, poles stable in frequency
@@ -655,9 +669,12 @@ class Stabilization:
         return ax
 
 
-def ssi_stabilization(y, dt, orders, *, method="cov", block_rows=None,
-                      freq_tol=0.01, damping_tol=0.05, mac_tol=0.98,
-                      ref_channel=0, omega_min=None, omega_max=None):
+def ssi_stabilization(y: ArrayLike, dt: float, orders: Iterable[int], *,
+                      method: Literal["cov", "data", "covariance", "direct"] = "cov",
+                      block_rows: int | None = None, freq_tol: float = 0.01,
+                      damping_tol: float = 0.05, mac_tol: float = 0.98,
+                      ref_channel: int = 0, omega_min: float | None = None,
+                      omega_max: float | None = None) -> Stabilization:
     """Identify the modes for a range of model orders.
 
     All orders share one SVD, so the whole diagram costs little more than a

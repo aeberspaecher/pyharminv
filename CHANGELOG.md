@@ -17,6 +17,7 @@
 * `pyharminv.plot`: `spectrum_plot`, `pole_plot` (complex frequency plane
   or z-plane), `singular_value_plot` (with the `tol` cut) and
   `residual_plot`, and `overview` with all four. New extra `[plot]`.
+* Type hints on the public API and a `py.typed` marker; `mypy` runs in CI.
 * Validation: tests compare with stored and live results of the harminv C
   program and check that `refine` reaches the Cramér-Rao bound. A weekly
   workflow re-executes all notebooks.

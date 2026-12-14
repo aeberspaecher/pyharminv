@@ -16,9 +16,20 @@ Four pictures explain almost every harmonic inversion result:
 keyword arguments to the main matplotlib call, so the style can be changed.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Literal
+
 import numpy as np
+from numpy.typing import ArrayLike
 
 from .core import _unit_scale
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
+
+    from .core import HarmInvResult
 
 __all__ = ["overview", "pole_plot", "residual_plot", "singular_value_plot",
            "spectrum_plot"]
@@ -63,8 +74,11 @@ def _confident(result, max_rel_error):
     return ~(rel > max_rel_error)  # a missing estimate counts as confident
 
 
-def spectrum_plot(result, signal, dt=None, *, ax=None, frequency_unit="angular",
-                  omega_min=None, omega_max=None, pad=4, lines=True, **kwargs):
+def spectrum_plot(result: HarmInvResult, signal: ArrayLike, dt: float | None = None, *,
+                  ax: Axes | None = None,
+                  frequency_unit: Literal["angular", "Hz"] = "angular",
+                  omega_min: float | None = None, omega_max: float | None = None,
+                  pad: int = 4, lines: bool = True, **kwargs: Any) -> Axes:
     """Fourier spectrum of the data with the fitted spectrum on top.
 
     The data spectrum is ``dt * sum_n c_n exp(1j omega n dt)``, the discrete
@@ -133,8 +147,10 @@ def _band(result, c, dt, omega_min, omega_max):
     return lo, hi
 
 
-def pole_plot(result, dt=None, *, ax=None, plane="omega", frequency_unit="angular",
-              max_rel_error=1e-3, **kwargs):
+def pole_plot(result: HarmInvResult, dt: float | None = None, *, ax: Axes | None = None,
+              plane: Literal["omega", "z"] = "omega",
+              frequency_unit: Literal["angular", "Hz"] = "angular",
+              max_rel_error: float = 0.001, **kwargs: Any) -> Axes:
     """Modes in the complex frequency plane or as poles around the unit circle.
 
     Marker area grows with ``abs(amplitude)``. Modes whose relative error
@@ -194,12 +210,13 @@ def pole_plot(result, dt=None, *, ax=None, plane="omega", frequency_unit="angula
                **kwargs)
     legend = ax.legend(frameon=False)
     for handle in legend.legend_handles:  # same size for both entries
-        handle.set_sizes([40])
+        handle.set_sizes([40])  # type: ignore[union-attr]
     _quiet(ax)
     return ax
 
 
-def singular_value_plot(signal, tol=None, *, ax=None, order=None, **kwargs):
+def singular_value_plot(signal: ArrayLike, tol: float | None = None, *,
+                        ax: Axes | None = None, order: int | None = None, **kwargs: Any) -> Axes:
     """Singular values of the signal's Hankel matrix, with the ``tol`` cut.
 
     For a sum of ``K`` damped exponentials (``2K`` for a real signal) the
@@ -249,7 +266,8 @@ def singular_value_plot(signal, tol=None, *, ax=None, order=None, **kwargs):
     return ax
 
 
-def residual_plot(result, signal, dt=None, *, ax=None, **kwargs):
+def residual_plot(result: HarmInvResult, signal: ArrayLike, dt: float | None = None, *,
+                  ax: Axes | None = None, **kwargs: Any) -> Axes:
     """Residual ``signal - fit`` over time.
 
     Noise-like residuals mean the model is complete; structure (a decaying
@@ -290,8 +308,10 @@ def residual_plot(result, signal, dt=None, *, ax=None, **kwargs):
     return ax
 
 
-def overview(result, signal, dt=None, *, tol=None, frequency_unit="angular",
-             fig=None):
+def overview(result: HarmInvResult, signal: ArrayLike, dt: float | None = None, *,
+             tol: float | None = None,
+             frequency_unit: Literal["angular", "Hz"] = "angular",
+             fig: Figure | None = None) -> Figure:
     """All four standard plots in one 2 x 2 figure.
 
     ``tol`` defaults to ``result.info["tol"]``. Returns the figure.

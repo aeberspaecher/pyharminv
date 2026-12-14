@@ -1,11 +1,18 @@
 """Synthetic signals and line shapes for testing and examples."""
 
+from __future__ import annotations
+
+from typing import Literal
+
 import numpy as np
+from numpy.typing import ArrayLike
 
 __all__ = ["lorentzian", "random_modes", "random_vibration", "synthetic_signal"]
 
 
-def synthetic_signal(t, omega, amplitude, *, real=False, noise=0.0, rng=None):
+def synthetic_signal(t: ArrayLike, omega: ArrayLike, amplitude: ArrayLike, *,
+                     real: bool = False, noise: float = 0.0,
+                     rng: np.random.Generator | int | None = None) -> np.ndarray:
     """Sum of damped exponentials, optionally with white Gaussian noise.
 
     Parameters
@@ -42,8 +49,9 @@ def synthetic_signal(t, omega, amplitude, *, real=False, noise=0.0, rng=None):
     return s
 
 
-def random_modes(n, omega_min, omega_max, *, q_min=20, q_max=200,
-                 min_spacing=0.0, rng=None):
+def random_modes(n: int, omega_min: float, omega_max: float, *, q_min: float = 20,
+                 q_max: float = 200, min_spacing: float = 0.0,
+                 rng: np.random.Generator | int | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Draw random resonances for tests.
 
     Parameters
@@ -76,7 +84,8 @@ def random_modes(n, omega_min, omega_max, *, q_min=20, q_max=200,
     return omega, amplitude
 
 
-def lorentzian(omega, center, fwhm, height=1.0):
+def lorentzian(omega: ArrayLike, center: ArrayLike, fwhm: ArrayLike,
+               height: ArrayLike = 1.0) -> np.ndarray:
     """Lorentzian line ``height / (1 + ((omega - center) / (fwhm/2))**2)``.
 
     Several lines can be given as arrays; their sum is returned.
@@ -88,8 +97,13 @@ def lorentzian(omega, center, fwhm, height=1.0):
     return (height / (1 + ((w - center) / (fwhm / 2)) ** 2)).sum(axis=-1)
 
 
-def random_vibration(M, C, K, dt, n_samples, *, input_dofs=None, output="displacement",
-                     force_std=1.0, noise=0.0, force=None, rng=None):
+def random_vibration(M: ArrayLike, C: ArrayLike, K: ArrayLike, dt: float, n_samples: int,
+                     *, input_dofs: ArrayLike | None = None,
+                     output: Literal["displacement", "velocity", "acceleration"] = "displacement",
+                     force_std: float = 1.0, noise: float = 0.0,
+                     force: ArrayLike | None = None,
+                     rng: np.random.Generator | int | None = None
+                    ) -> tuple[np.ndarray, np.ndarray]:
     """Response of a mechanical system ``M x'' + C x' + K x = f`` to random forces.
 
     The forces are white Gaussian noise, held constant over each sampling

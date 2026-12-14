@@ -59,3 +59,8 @@ extend-exclude = ["legacy", "notebooks"]
 select = ["E", "F", "W", "I", "B", "NPY"]
 # Single-letter names (l, O, ...) follow the notation of the papers.
 ignore = ["E731", "E741"]
+
+[tool.mypy]
+files = ["src/pyharminv", "tests/typing_usage.py"]
+ignore_missing_imports = true
+warn_unused_ignores = true

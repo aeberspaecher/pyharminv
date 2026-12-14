@@ -10,13 +10,14 @@ shows the problem, and the versions of Python, NumPy and SciPy.
 ```bash
 git clone https://github.com/aeberspaecher/pyharminv
 cd pyharminv
-pip install -e ".[test,docs,examples]" ruff
+pip install -e ".[test,docs,examples]" ruff mypy
 ```
 
 Before opening a pull request:
 
 ```bash
 ruff check .                                  # lint
+mypy                                          # type check
 pytest                                        # tests, about 15 s
 sphinx-build -W docs docs/_build/html         # docs, warnings are errors
 ```

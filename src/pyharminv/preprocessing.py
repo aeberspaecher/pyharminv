@@ -42,17 +42,24 @@ Keep in mind that the lost samples at the start carry the strongest part of
 a decaying signal: choose the transition band as wide as the problem allows.
 """
 
+from __future__ import annotations
+
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
 import numpy as np
+from numpy.typing import ArrayLike
 from scipy.signal import firwin, get_window, kaiserord
+
+if TYPE_CHECKING:
+    from .core import HarmInvResult
 
 __all__ = ["FIRFilter", "bandpass", "detrend", "highpass", "lowpass", "remove_mean"]
 
 
 # --- offsets and drifts --------------------------------------------------------
 
-def remove_mean(x, axis=-1):
+def remove_mean(x: ArrayLike, axis: int = -1) -> np.ndarray:
     """Subtract the mean value.
 
     Parameters
@@ -78,7 +85,8 @@ def remove_mean(x, axis=-1):
     return x - x.mean(axis=axis, keepdims=True)
 
 
-def detrend(x, order=1, *, axis=-1, return_trend=False):
+def detrend(x: ArrayLike, order: int = 1, *, axis: int = -1, return_trend: bool = False
+           ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
     """Subtract a least-squares polynomial fit.
 
     Parameters
@@ -161,20 +169,20 @@ class FIRFilter:
         self.taps = taps
         self.dt = float(dt)
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.taps)
 
     @property
-    def half_length(self):
+    def half_length(self) -> int:
         """Samples lost at each end, ``(M - 1) // 2``."""
         return (len(self.taps) - 1) // 2
 
     @property
-    def delay(self):
+    def delay(self) -> float:
         """Time shift of the first output sample, ``half_length * dt``."""
         return self.half_length * self.dt
 
-    def apply(self, x, t0=0.0):
+    def apply(self, x: ArrayLike, t0: float = 0.0) -> tuple[np.ndarray, float]:
         """Filter a signal, keeping only the transient-free samples.
 
         Parameters
@@ -205,7 +213,7 @@ class FIRFilter:
         y = np.convolve(x, self.taps[::-1], mode="valid")
         return y, t0 + self.delay
 
-    def response(self, omega):
+    def response(self, omega: ArrayLike) -> np.ndarray:
         """Frequency response ``H(omega)`` for real or complex ``omega``.
 
         A component ``d exp(-i omega (t - t0))`` of the input becomes
@@ -216,7 +224,7 @@ class FIRFilter:
         m = np.arange(len(self.taps)) - self.half_length
         return np.exp(-1j * np.multiply.outer(w, m) * self.dt) @ self.taps
 
-    def correct(self, result):
+    def correct(self, result: HarmInvResult) -> HarmInvResult:
         """Undo the filter's effect on the amplitudes of a harmonic inversion.
 
         Parameters
@@ -274,7 +282,8 @@ def _check_cutoff(dt, *cutoffs):
             raise ValueError("cut-off frequencies must lie between 0 and pi/dt")
 
 
-def lowpass(dt, omega_c, *, transition=None, attenuation=60.0):
+def lowpass(dt: float, omega_c: float, *, transition: float | None = None,
+            attenuation: float = 60.0) -> FIRFilter:
     """Low-pass FIR filter.
 
     Parameters
@@ -304,7 +313,8 @@ def lowpass(dt, omega_c, *, transition=None, attenuation=60.0):
     return FIRFilter(taps, dt)
 
 
-def highpass(dt, omega_c, *, transition=None, attenuation=60.0):
+def highpass(dt: float, omega_c: float, *, transition: float | None = None,
+             attenuation: float = 60.0) -> FIRFilter:
     """High-pass FIR filter.
 
     Parameters are as for :func:`lowpass`; ``transition`` defaults to
@@ -326,8 +336,9 @@ def highpass(dt, omega_c, *, transition=None, attenuation=60.0):
     return FIRFilter(_block_dc(taps, beta), dt)
 
 
-def bandpass(dt, omega_low, omega_high, *, transition=None, attenuation=60.0,
-             one_sided=False):
+def bandpass(dt: float, omega_low: float, omega_high: float, *,
+             transition: float | None = None, attenuation: float = 60.0,
+             one_sided: bool = False) -> FIRFilter:
     """Band-pass FIR filter.
 
     Parameters

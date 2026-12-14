@@ -20,16 +20,21 @@ References
    SIAM (2013), chapter 27.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 from numpy.linalg import norm, qr, svd
+from numpy.typing import ArrayLike
 from scipy.linalg import toeplitz
 
 __all__ = ["PadeResult", "padeapprox", "taylor_coeffs"]
 
 
-def taylor_coeffs(f, n=2048):
+def taylor_coeffs(f: Callable[[np.ndarray], np.ndarray], n: int = 2048) -> np.ndarray:
     """Compute Taylor coefficients of ``f`` about ``x = 0`` via the FFT.
 
     ``f`` is sampled at ``n`` roots of unity, so it must be analytic in a
@@ -81,19 +86,21 @@ class PadeResult:
 
     a: np.ndarray
     b: np.ndarray
-    mu: int
+    mu: int | float  # -inf for the zero function
     nu: int
     poles: np.ndarray
     residues: np.ndarray
     zeros: np.ndarray
 
-    def __call__(self, x):
+    def __call__(self, x: ArrayLike) -> np.ndarray:
         """Evaluate the approximant ``r(x) = p(x)/q(x)``."""
         x = np.asarray(x)
         return np.polyval(self.a[::-1], x) / np.polyval(self.b[::-1], x)
 
 
-def padeapprox(f, m, n, *, tol=1e-14, residues="analytic"):
+def padeapprox(f: ArrayLike | Callable[[np.ndarray], np.ndarray], m: int, n: int, *,
+               tol: float = 1e-14, residues: Literal["analytic", "numeric"] = "analytic"
+              ) -> PadeResult:
     """Compute a robust type (m, n) Padé approximant.
 
     Parameters
@@ -150,7 +157,7 @@ def padeapprox(f, m, n, *, tol=1e-14, residues="analytic"):
 
             Z = toeplitz(col[:m + n + 1], row[:n + 1])
             C = Z[m + 1:m + n + 1, :]
-            rho = np.sum(svd(C, compute_uv=False) > ts)
+            rho = int(np.sum(svd(C, compute_uv=False) > ts))
             if rho == n:
                 break
 
