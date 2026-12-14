@@ -3,11 +3,11 @@
 Two classic subspace methods, for comparison with :func:`~pyharminv.harminv`
 and as cross-checks:
 
-* :func:`esprit` (Roy and Kailath 1989) estimates the poles from the
+* :func:`esprit` (Roy and Kailath [1]_) estimates the poles from the
   rotational invariance of the signal subspace of a Hankel matrix of the
   samples, here in the total least squares form. It is the standard method
   of signal processing and array processing.
-* :func:`era` (Juang and Pappa 1985) builds a block Hankel matrix of impulse
+* :func:`era` (Juang and Pappa [2]_) builds a block Hankel matrix of impulse
   responses (Markov parameters) with several outputs and inputs, and
   realises a minimal state-space model from its SVD. It is the standard
   method of structural dynamics for impulse and free-decay tests.
