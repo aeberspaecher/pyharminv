@@ -11,6 +11,9 @@
 * `esprit` (total or ordinary least squares ESPRIT, one or several channels)
   and `era` (eigensystem realization algorithm for impulse responses with
   several outputs and inputs), returning the same result classes.
+* `track_modes` fits overlapping windows of a long record and links the
+  modes into `ModeTracks` (frequency, damping ratio, Q and width over time,
+  `select(min_coverage)`, `plot`).
 
 * `HarmInvResult.damping_ratio` and `natural_frequency` (previously only on
   `SSIResult`).

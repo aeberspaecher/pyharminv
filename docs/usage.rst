@@ -327,6 +327,29 @@ On the same data their accuracy is close to that of :func:`~pyharminv.harminv`
 (ERA somewhat lower); unlike ``harminv`` they solve one global problem, so
 they suit records of up to a few thousand samples.
 
+Following modes over time
+-------------------------
+
+When frequencies drift, as in structural health monitoring over seasons,
+machine run-ups, or a tuning fork whose pitch glides as it decays,
+:func:`~pyharminv.track_modes` fits overlapping windows of a long record
+and links the modes of consecutive windows into tracks::
+
+    from pyharminv import datasets, track_modes
+
+    fork = datasets.tuning_fork()
+    tracks = track_modes(fork.data, fork.dt, window=1.0, step=0.5,
+                         f_min=400, f_max=480, tol=1e-2)
+    tracks = tracks.select(min_coverage=0.5)   # drop short-lived noise
+    tracks.plot("frequency")                   # or "damping_ratio", "Q", "width"
+
+``tracks.frequency``, ``damping_ratio`` and ``Q`` are arrays of shape
+``(n_windows, n_tracks)`` with ``nan`` where a track was not found. A mode
+continues its track if its complex frequency moved by less than
+``max_jump`` (default a quarter of the Fourier resolution of a window) and
+it was missing in at most ``max_gap`` windows. Pass ``fit`` to use another
+method per window, for example ``ssi`` for noise-driven data.
+
 Example
 -------
 

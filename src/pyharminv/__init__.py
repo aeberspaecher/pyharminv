@@ -27,13 +27,14 @@ from .subspace import (
                             ssi_data,
                             ssi_stabilization,
 )
+from .tracking import ModeTracks, track_modes
 
 __version__ = "1.0.0"
 
-__all__ = ["FIRFilter", "HarmInvResult", "HarmInvWarning", "MultiHarmInvResult", "PadeResult",
-           "SSIResult",
+__all__ = ["FIRFilter", "HarmInvResult", "HarmInvWarning", "ModeTracks", "MultiHarmInvResult",
+           "PadeResult", "SSIResult",
            "Stabilization", "bandpass", "detrend", "era", "esprit", "fdm_window", "harminv",
            "harminv_window", "highpass", "lorentzian", "lowpass", "mac",
            "output_correlation", "padeapprox", "random_vibration",
            "remove_mean", "ssi", "ssi_cov", "ssi_data", "ssi_stabilization",
-           "synthetic_signal", "taylor_coeffs", "__version__"]
+           "synthetic_signal", "taylor_coeffs", "track_modes", "__version__"]

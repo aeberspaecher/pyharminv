@@ -33,6 +33,19 @@ ESPRIT and ERA
 
 .. autofunction:: era
 
+Mode tracking
+-------------
+
+.. automodule:: pyharminv.tracking
+   :no-members:
+
+.. currentmodule:: pyharminv
+
+.. autofunction:: track_modes
+
+.. autoclass:: ModeTracks
+   :members:
+
 Padé approximation
 ------------------
 
