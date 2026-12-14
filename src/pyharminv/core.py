@@ -832,8 +832,8 @@ def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
     Warns
     -----
     HarmInvWarning
-        If ``tol`` is probably below the noise level (most basis functions
-        were kept, so many modes fit noise), if strong lines lie within 5 %
+        If ``tol`` is far below the noise level (more than three quarters
+        of the basis functions were kept, so many modes fit noise), if strong lines lie within 5 %
         of the Nyquist frequency (possible aliasing), if a real signal
         contains an offset or a very slow trend, or if strong growing modes
         were discarded (a non-stationary signal or a wrong ``dt``).
@@ -926,7 +926,7 @@ def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
         rank_fraction = n_kept / n_basis_total
         noise_floor = float(np.median(np.concatenate([p["s"] for p in preps]))) / s_ref
         diagnostics = {"rank_fraction": rank_fraction, "noise_floor": noise_floor}
-        if rank_fraction > 0.5:
+        if rank_fraction > 0.75:
             _warn(f"tol={tol:g} is probably below the noise level: "
                   f"{rank_fraction:.0%} of the basis functions were kept, so "
                   "many modes fit noise. Set tol to the relative noise level "
@@ -997,8 +997,10 @@ def _check_result(omega, amp, err, real, dt, N):
     if not omega.size:
         return
     mag = np.abs(amp)
-    # strong, well-determined lines (a missing error estimate counts as small)
-    strong = (mag > 0.1 * mag.max()) & ~(err > 1e-3 * np.abs(omega))
+    # strong, well-determined lines (a missing error estimate counts as
+    # small); noise near the band edge can give strong modes with relative
+    # errors of 1e-3, genuine lines have far smaller ones
+    strong = (mag > 0.1 * mag.max()) & ~(err > 1e-4 * np.abs(omega))
     nyq = np.pi / dt
     if np.any(strong & (np.abs(omega.real) > 0.95 * nyq)):
         _warn("strong lines within 5 % of the Nyquist frequency pi/dt; they "

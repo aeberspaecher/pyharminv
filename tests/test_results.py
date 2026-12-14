@@ -145,7 +145,7 @@ def test_undamped_tone_and_offset_are_kept(method):
     r = harminv(x, DT, method=method)
     np.testing.assert_allclose(r.omega, [3.0], atol=1e-9)
     np.testing.assert_allclose(r.amplitude, [np.exp(-0.4j)], atol=1e-8)
-    assert np.isinf(r.Q[0])
+    assert abs(r.Q[0]) > 1e12  # inf, or huge if Im(omega) is -1e-15
     with pytest.warns(HarmInvWarning, match="offset"):
         r = harminv(clean_signal() + 0.5, DT, method=method)
     np.testing.assert_allclose(r.select(omega_min=1).amplitude, AMP, atol=1e-8)
