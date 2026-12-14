@@ -24,5 +24,11 @@ First Python 3 release, a rewrite of the earlier Python 2 `pyharminv`.
 * `padeapprox`: Python translation of Chebfun's robust Padé algorithm.
 * Synthetic test signals, tests, Sphinx documentation, an example script
   and seven notebooks.
-* Requires Python 3.10 or newer.
+* All options after the data and the sampling interval (and, where they
+  are required, the frequency band or model orders) are keyword-only, so
+  that later releases can add or reorder options without breaking code.
+* Requires Python 3.10 or newer; tested on Linux, macOS and Windows with
+  Python 3.10 to 3.13 and with the oldest supported NumPy 1.22 and SciPy 1.8.
+* The journal PDFs were removed from `references/`; `references/README.md`
+  links them by DOI.
 * Fixed the sign convention and residue errors of the Python 2 version.

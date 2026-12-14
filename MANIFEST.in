@@ -1,5 +1,5 @@
 # sdist: sources, tests, docs and examples; no reference PDFs, legacy code or caches
-include CHANGELOG.md
+include CHANGELOG.md CONTRIBUTING.md CITATION.cff
 graft tests
 graft docs
 graft examples
