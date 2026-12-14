@@ -98,9 +98,11 @@ notebooks without solutions, remove those cells:
        notebooks/course/*.ipynb
 
 The notebooks are re-executed weekly in continuous integration, so a change
-in pyharminv or its dependencies that breaks them is caught. All signals are
-simulated, with fixed random seeds, so every number in the text is
-reproducible.
+in pyharminv or its dependencies that breaks them is caught. The signals are
+simulated with fixed random seeds, so every number in the text is
+reproducible, except in the exercises on a measured tuning fork from
+:func:`pyharminv.datasets.tuning_fork` (units 1 and 6), which show what real
+data add: a slowly gliding pitch and coloured noise.
 
 .. toctree::
    :hidden:

@@ -99,3 +99,16 @@ Plots
 .. autofunction:: pyharminv.plot.singular_value_plot
 
 .. autofunction:: pyharminv.plot.residual_plot
+
+Datasets
+--------
+
+.. automodule:: pyharminv.datasets
+   :no-members:
+
+.. currentmodule:: pyharminv.datasets
+
+.. autofunction:: tuning_fork
+
+.. autoclass:: Dataset
+   :members:
