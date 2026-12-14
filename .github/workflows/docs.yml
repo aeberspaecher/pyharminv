@@ -26,7 +26,7 @@ jobs:
         run: sphinx-build -W --keep-going docs docs/_build/html
       - name: Build JupyterLite, so the notebooks run in the browser
         run: |
-          pip install jupyterlite-core jupyterlite-pyodide-kernel build
+          pip install jupyterlite-core jupyterlite-pyodide-kernel jupyter-server build
           python -m build --wheel --outdir dist
           jupyter lite build --contents notebooks --piplite-wheels dist/*.whl \
             --output-dir docs/_build/html/lite
