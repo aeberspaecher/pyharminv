@@ -39,13 +39,56 @@ quantities:
                        :math:`\Gamma_k = -2\,\mathrm{Im}\,\omega_k`
 ``decay_rate``         amplitude decay rates :math:`\Gamma_k / 2`
 ``Q``                  quality factors :math:`\Omega_k / \Gamma_k`
+``damping_ratio``      :math:`\zeta_k = -\mathrm{Im}\,\omega_k / |\omega_k|`
+``natural_frequency``  undamped natural frequencies :math:`|\omega_k|`
 ``magnitude, phase``   :math:`|d_k|`, :math:`\arg d_k`
 ``lorentzians()``      centre, FWHM, peak height and area of each line
 ``reconstruct(t)``     the fitted signal
 ``spectrum(omega)``    the complex spectrum of the fitted signal
 ``select(...)``        subset of modes by amplitude, error, width or range
 ``zeros()``            zeros of the spectrum (anti-resonances)
+``table(unit)``        all parameters as columns, in rad/time or Hz
+``to_dataframe()``     the same as a pandas DataFrame
+``to_dict()``          JSON-ready form; ``HarmInvResult.from_dict`` reads it
 =====================  =====================================================
+
+Units and tables
+----------------
+
+All frequencies are angular frequencies in units of ``1/dt``. To work in
+Hz (cycles per unit time, Hz when ``dt`` is in seconds), give the band as
+``f_min``/``f_max`` and ask for tables in Hz:
+
+.. code-block:: python
+
+   result = harminv(x, dt, f_min=10, f_max=500)
+   result.to_dataframe("Hz")      # frequency, width, damping_ratio, Q, ...
+   json.dump(result.to_dict(), open("modes.json", "w"))
+
+After :meth:`~pyharminv.HarmInvResult.refine`, the table also holds the
+standard deviations ``frequency_std``, ``width_std``, ``Q_std`` and
+``magnitude_std``, which is what high-Q resonators and damping estimates
+usually need.
+
+Diagnostic warnings
+-------------------
+
+:func:`~pyharminv.harminv` emits a :class:`~pyharminv.HarmInvWarning` when
+the result is probably not what was intended:
+
+* ``tol`` is below the noise level, so most basis functions were kept and
+  many modes fit noise. The message suggests a value; ``info["noise_floor"]``
+  and ``info["rank_fraction"]`` hold the numbers behind it.
+* Strong lines lie within 5 % of the Nyquist frequency and may be aliased.
+* A real signal contains an offset or a slow trend. Remove it with
+  :func:`~pyharminv.remove_mean` or :func:`~pyharminv.highpass`; a polynomial
+  :func:`~pyharminv.detrend` also removes part of a decaying signal.
+* Strong growing modes were discarded: the signal may be non-stationary or
+  ``dt`` wrong.
+
+Signals containing NaN or infinite values are rejected with a
+``ValueError``. To silence the warnings, use
+``warnings.filterwarnings("ignore", category=pyharminv.HarmInvWarning)``.
 
 Signals can be prepared with :func:`~pyharminv.detrend` and the FIR filters
 :func:`~pyharminv.lowpass`, :func:`~pyharminv.highpass` and

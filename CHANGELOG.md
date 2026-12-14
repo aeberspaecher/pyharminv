@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.1.0 (unreleased)
+
+* `HarmInvResult.damping_ratio` and `natural_frequency` (previously only on
+  `SSIResult`).
+* `HarmInvResult.table`, `to_dataframe` and `to_dict`/`from_dict`, with
+  frequencies in rad/time or Hz; `harminv` and `ssi` accept the band as
+  `f_min`/`f_max` in Hz.
+* `refine` reports standard deviations of centre, width and Q
+  (`info["center_std"]`, `info["width_std"]`, `info["Q_std"]`) and warns if
+  the optimizer does not converge.
+* Diagnostic `HarmInvWarning`s: `tol` below the noise level (with a
+  suggested value), strong lines near the Nyquist frequency, offsets and
+  slow trends, discarded strong growing modes.
+* NaN and infinite samples raise a `ValueError`.
+* Fixed: undamped modes (a pure tone, an offset) whose growth rate came out
+  at rounding level were discarded as growing, so `harminv` returned no
+  modes for a pure cosine and biased amplitudes for a signal with an offset.
+
 ## 1.0.0 (unreleased)
 
 First Python 3 release, a rewrite of the earlier Python 2 `pyharminv`.

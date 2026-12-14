@@ -11,6 +11,8 @@ Harmonic inversion
 .. autoclass:: HarmInvResult
    :members:
 
+.. autoclass:: HarmInvWarning
+
 .. autofunction:: harminv_window
 
 .. autofunction:: fdm_window

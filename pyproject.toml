@@ -46,6 +46,8 @@ version = { attr = "pyharminv.__version__" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# an unexpected diagnostic warning is a test failure
+filterwarnings = ["error::pyharminv.HarmInvWarning"]
 
 [tool.ruff]
 line-length = 100

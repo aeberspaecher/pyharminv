@@ -3,6 +3,7 @@ import pytest
 
 from pyharminv import (
     FIRFilter,
+    HarmInvWarning,
     bandpass,
     detrend,
     harminv,
@@ -55,7 +56,11 @@ def test_detrend_axis():
 
 def test_detrend_before_harminv():
     x = real_signal() + 0.3 + 0.05 * T
-    r = harminv(detrend(x), DT).select(min_magnitude=0.1)
+    # the polynomial fit also removes part of the decaying signal, which
+    # leaves a weak trend; it is fitted by two modes at zero frequency
+    with pytest.warns(HarmInvWarning, match="trend"):
+        r = harminv(detrend(x), DT)
+    r = r.select(min_magnitude=0.1, omega_min=0.5)
     assert len(r) == 3
     np.testing.assert_allclose(r.omega, OMEGA, atol=1e-6)
     np.testing.assert_allclose(r.amplitude, AMP, atol=5e-3)
