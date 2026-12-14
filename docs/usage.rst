@@ -170,6 +170,11 @@ basis functions. Set ``n_windows``, ``window_width`` or ``K`` (basis
 functions per window) to override this. Lines on window boundaries are found
 by both neighbouring windows; the duplicate is removed automatically.
 
+When analysing many signals, run them in parallel processes with a single
+BLAS thread each (``OMP_NUM_THREADS=1``, or :mod:`threadpoolctl`): the
+windows are small matrices, for which multithreaded BLAS is often several
+times slower than one thread.
+
 Padé solver
 -----------
 

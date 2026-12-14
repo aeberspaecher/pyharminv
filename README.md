@@ -182,7 +182,19 @@ sphinx-build -W docs docs/_build/html     # build the documentation
 
 The tests use synthetic signals with known frequencies, widths and
 amplitudes (clean and noisy, real and complex, long signals with many
-lines, overlapping lines). The documentation is built and published to
+lines, overlapping lines). Two further checks guard the accuracy:
+
+* **Reference implementation.** On a set of test signals (close lines,
+  high-Q lines, complex signals) pyharminv must find the same lines as
+  the harminv C program by S. G. Johnson and be at least as accurate. The
+  stored results of harminv 1.4 are checked in every run; CI also runs the
+  program live (`apt install harminv`).
+* **Cramér-Rao bound.** Monte Carlo runs check that `refine` reaches the
+  Cramér-Rao bound for one line and for two lines closer than the Fourier
+  resolution, and that harmonic inversion alone stays within a factor of
+  three of it.
+
+The documentation is built and published to
 GitHub Pages by the `docs` workflow on every push to `main`.
 
 To build a release:

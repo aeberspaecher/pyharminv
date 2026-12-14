@@ -17,6 +17,9 @@
 * `pyharminv.plot`: `spectrum_plot`, `pole_plot` (complex frequency plane
   or z-plane), `singular_value_plot` (with the `tol` cut) and
   `residual_plot`, and `overview` with all four. New extra `[plot]`.
+* Validation: tests compare with stored and live results of the harminv C
+  program and check that `refine` reaches the Cramér-Rao bound. A weekly
+  workflow re-executes all notebooks.
 * Fixed: undamped modes (a pure tone, an offset) whose growth rate came out
   at rounding level were discarded as growing, so `harminv` returned no
   modes for a pure cosine and biased amplitudes for a signal with an offset.
