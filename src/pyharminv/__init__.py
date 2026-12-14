@@ -10,7 +10,7 @@ covariance-driven and the data-driven variant) identifies the modes from
 the response alone.
 """
 
-from .core import HarmInvResult, harminv, harminv_window
+from .core import HarmInvResult, HarmInvWarning, harminv, harminv_window
 from .fdm import fdm_window
 from .pade import PadeResult, padeapprox, taylor_coeffs
 from .preprocessing import FIRFilter, bandpass, detrend, highpass, lowpass, remove_mean
@@ -28,7 +28,7 @@ from .subspace import (
 
 __version__ = "1.0.0"
 
-__all__ = ["FIRFilter", "HarmInvResult", "PadeResult", "SSIResult",
+__all__ = ["FIRFilter", "HarmInvResult", "HarmInvWarning", "PadeResult", "SSIResult",
            "Stabilization", "bandpass", "detrend", "fdm_window", "harminv",
            "harminv_window", "highpass", "lorentzian", "lowpass", "mac",
            "output_correlation", "padeapprox", "random_vibration",

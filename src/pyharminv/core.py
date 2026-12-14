@@ -34,6 +34,7 @@ References
    signals and its applications", J. Chem. Phys. 107, 6756 (1997).
 """
 
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -41,7 +42,51 @@ import numpy as np
 from .fdm import _fdm_solve, _FDMGrid
 from .pade import padeapprox
 
-__all__ = ["HarmInvResult", "harminv", "harminv_window"]
+__all__ = ["HarmInvResult", "HarmInvWarning", "harminv", "harminv_window"]
+
+
+class HarmInvWarning(UserWarning):
+    """A result that is probably not what was intended.
+
+    Raised, for example, when ``tol`` is below the noise level of the data,
+    when strong lines lie close to the Nyquist frequency, or when the signal
+    contains an offset. Filter it with :func:`warnings.filterwarnings`
+    like any other warning.
+    """
+
+
+def _warn(message, stacklevel=3):
+    warnings.warn(message, HarmInvWarning, stacklevel=stacklevel)
+
+
+_UNITS = ("angular", "Hz")
+
+
+def _unit_scale(frequency_unit):
+    if frequency_unit not in _UNITS:
+        raise ValueError(f"frequency_unit must be one of {_UNITS}, "
+                         f"not {frequency_unit!r}")
+    return 1 / (2 * np.pi) if frequency_unit == "Hz" else 1.0
+
+
+def _band(omega_min, omega_max, f_min, f_max):
+    """Combine the band limits given as angular frequencies or in Hz."""
+    if f_min is not None:
+        if omega_min is not None:
+            raise ValueError("give either omega_min or f_min, not both")
+        omega_min = 2 * np.pi * f_min
+    if f_max is not None:
+        if omega_max is not None:
+            raise ValueError("give either omega_max or f_max, not both")
+        omega_max = 2 * np.pi * f_max
+    return omega_min, omega_max
+
+
+def _check_finite(x, name="signal"):
+    if not np.all(np.isfinite(x)):
+        bad = int(np.sum(~np.isfinite(x)))
+        raise ValueError(f"{name} contains {bad} NaN or infinite value(s); "
+                         "remove or interpolate them first")
 
 
 @dataclass
@@ -109,6 +154,21 @@ class HarmInvResult:
         """Quality factors ``Re(omega) / Gamma``."""
         with np.errstate(divide="ignore", invalid="ignore"):
             return self.omega.real / self.width
+
+    @property
+    def natural_frequency(self):
+        """Undamped natural angular frequencies ``abs(omega)``."""
+        return np.abs(self.omega)
+
+    @property
+    def damping_ratio(self):
+        """Damping ratios ``zeta = -Im(omega) / abs(omega)``.
+
+        For a mode of a damped oscillator ``x'' + 2 zeta w0 x' + w0^2 x``
+        this is ``zeta``; ``Q = 1 / (2 zeta)`` for weak damping.
+        """
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return -self.omega.imag / np.abs(self.omega)
 
     @property
     def magnitude(self):
@@ -206,6 +266,7 @@ class HarmInvResult:
             raise ValueError(f"{K} modes exceed max_modes={max_modes}; "
                              "select fewer modes first")
         signal = np.asarray(signal)
+        _check_finite(signal)
         tau = dt * np.arange(len(signal))
         # purely damped modes of a real signal keep Re(omega) = 0, Im(d) = 0
         fixed = (self.omega.real == 0) if self.real else np.zeros(K, bool)
@@ -238,6 +299,8 @@ class HarmInvResult:
                              self.amplitude.real, self.amplitude.imag])
         kwargs.setdefault("x_scale", "jac")
         sol = least_squares(residual, p0, jac=jacobian, **kwargs)
+        if not sol.success:
+            _warn(f"refine: the optimizer did not converge ({sol.message})")
 
         w, d = unpack(sol.x)
         J = sol.jac
@@ -252,10 +315,21 @@ class HarmInvResult:
         omega_std = np.sqrt(var[0] + var[1])
         amp_std = np.sqrt(var[2] + var[3])
         noise = np.sqrt(sigma2)
+        # Q = -Re(omega) / (2 Im(omega)), to first order with the covariance
+        # of the real and imaginary part of each frequency
+        idx = np.arange(K)
+        c_ri = cov[idx, K + idx]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            g_r = -1 / (2 * w.imag)
+            g_i = w.real / (2 * w.imag ** 2)
+            Q_std = np.sqrt(np.maximum(g_r ** 2 * var[0] + g_i ** 2 * var[1]
+                                       + 2 * g_r * g_i * c_ri, 0))
 
         order = np.argsort(w.real)
         info = dict(self.info)
         info.update(omega_std=omega_std[order], amplitude_std=amp_std[order],
+                    center_std=np.sqrt(var[0])[order],
+                    width_std=2 * np.sqrt(var[1])[order], Q_std=Q_std[order],
                     sigma=noise, least_squares=sol)
         return HarmInvResult(omega=w[order], amplitude=d[order],
                              error=omega_std[order], real=self.real,
@@ -346,6 +420,80 @@ class HarmInvResult:
         if self.real:
             z = z[z.real >= 0]
         return z[np.argsort(z.real)]
+
+    def table(self, frequency_unit="angular"):
+        """Mode parameters as a dictionary of columns.
+
+        Parameters
+        ----------
+        frequency_unit : {"angular", "Hz"}, optional
+            ``"angular"`` reports angular frequencies (``Re omega``, in
+            radians per unit of ``dt``); ``"Hz"`` reports cycles per unit
+            time, i.e. Hz if ``dt`` is in seconds. Widths and errors are
+            converted alike.
+
+        Returns
+        -------
+        dict of numpy.ndarray
+            ``frequency`` (line centre), ``width`` (FWHM ``Gamma``),
+            ``damping_ratio``, ``Q``, ``magnitude``, ``phase`` and
+            ``error``. After :meth:`refine` also the standard deviations
+            ``frequency_std``, ``width_std``, ``Q_std`` and
+            ``magnitude_std``.
+        """
+        f = _unit_scale(frequency_unit)
+        cols = {"frequency": self.center * f, "width": self.width * f,
+                "damping_ratio": self.damping_ratio, "Q": self.Q,
+                "magnitude": self.magnitude, "phase": self.phase,
+                "error": self.error * f}
+        if "center_std" in self.info:
+            cols.update(frequency_std=self.info["center_std"] * f,
+                        width_std=self.info["width_std"] * f,
+                        Q_std=self.info["Q_std"],
+                        magnitude_std=self.info["amplitude_std"])
+        return cols
+
+    def to_dataframe(self, frequency_unit="angular"):
+        """Mode parameters as a :class:`pandas.DataFrame`, one row per mode.
+
+        The columns are those of :meth:`table`; pandas must be installed.
+        """
+        try:
+            import pandas as pd
+        except ImportError as exc:  # pragma: no cover - depends on the environment
+            raise ImportError("to_dataframe needs pandas: pip install pandas") from exc
+        df = pd.DataFrame(self.table(frequency_unit))
+        df.index.name = "mode"
+        return df
+
+    def to_dict(self):
+        """JSON-serialisable representation of the modes.
+
+        Complex numbers are split into real and imaginary parts and ``nan``
+        becomes ``None``. :meth:`from_dict` restores the result (without
+        ``info``). Use it to store results, e.g. ``json.dump(r.to_dict(), f)``.
+        """
+        def clean(a):
+            return [None if not np.isfinite(v) else float(v) for v in np.asarray(a)]
+
+        return {"format": "pyharminv.HarmInvResult", "version": 1,
+                "omega_real": clean(self.omega.real),
+                "omega_imag": clean(self.omega.imag),
+                "amplitude_real": clean(self.amplitude.real),
+                "amplitude_imag": clean(self.amplitude.imag),
+                "error": clean(self.error), "real": bool(self.real),
+                "t0": float(self.t0)}
+
+    @classmethod
+    def from_dict(cls, data):
+        """Rebuild a result written by :meth:`to_dict`."""
+        def arr(key):
+            return np.array([np.nan if v is None else v for v in data[key]], float)
+
+        return cls(omega=arr("omega_real") + 1j * arr("omega_imag"),
+                   amplitude=arr("amplitude_real") + 1j * arr("amplitude_imag"),
+                   error=arr("error"), real=bool(data["real"]),
+                   t0=float(data["t0"]))
 
     def lorentzians(self):
         """Lorentzian line parameters of the modes.
@@ -607,7 +755,8 @@ def _remove_duplicates(omega, source, offcentre, distance):
 def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
             n_windows=None, window_width=None, K=None, k_max=150, tol=1e-10,
             guard=0.25, density=1.1, min_magnitude=None, allow_growing=False,
-            refine_amplitudes=True, t0=0.0, pade_variant="least-squares"):
+            refine_amplitudes=True, t0=0.0, pade_variant="least-squares",
+            f_min=None, f_max=None):
     """Harmonic inversion of an equidistantly sampled signal.
 
     Parameters
@@ -668,10 +817,26 @@ def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
         uses all samples and is much more accurate for noisy data;
         ``"robust"`` is the classical (robust) Padé approximant from the
         first samples, as in [1]_.
+    f_min, f_max : float, optional
+        Frequency range in cycles per unit time (Hz if ``dt`` is in
+        seconds), an alternative to ``omega_min`` and ``omega_max``.
 
     Returns
     -------
     HarmInvResult
+        ``info`` records the solver settings and, for FDM, ``rank_fraction``
+        (the fraction of basis functions kept) and ``noise_floor`` (the
+        median singular value relative to the largest, roughly a tenth of
+        the relative noise level of the data).
+
+    Warns
+    -----
+    HarmInvWarning
+        If ``tol`` is probably below the noise level (most basis functions
+        were kept, so many modes fit noise), if strong lines lie within 5 %
+        of the Nyquist frequency (possible aliasing), if a real signal
+        contains an offset or a very slow trend, or if strong growing modes
+        were discarded (a non-stationary signal or a wrong ``dt``).
 
     References
     ----------
@@ -684,6 +849,8 @@ def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
     signal = np.asarray(signal)
     if signal.ndim != 1:
         raise ValueError("signal must be one-dimensional")
+    _check_finite(signal)
+    omega_min, omega_max = _band(omega_min, omega_max, f_min, f_max)
     N = len(signal)
     if N < 4:
         raise ValueError("signal needs at least four samples")
@@ -706,6 +873,7 @@ def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
         min_magnitude = 1e-8 * np.max(np.abs(signal_c))
 
     windows = []
+    diagnostics = {}
     if method == "pade":
         pade_tol = tol / 100 if pade_variant == "robust" else tol
         omega, amp, err = harminv_window(signal_c, dt, K=K, tol=pade_tol,
@@ -753,6 +921,17 @@ def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
         # window boundary is never missed, and resolve duplicates below
         margin = 0.5 * ext
         omegas, amps, errors, offcentre = [], [], [], []
+        n_kept = sum(int(np.sum(p["s"] > tol * s_ref)) for p in preps)
+        n_basis_total = sum(len(p["s"]) for p in preps)
+        rank_fraction = n_kept / n_basis_total
+        noise_floor = float(np.median(np.concatenate([p["s"] for p in preps]))) / s_ref
+        diagnostics = {"rank_fraction": rank_fraction, "noise_floor": noise_floor}
+        if rank_fraction > 0.5:
+            _warn(f"tol={tol:g} is probably below the noise level: "
+                  f"{rank_fraction:.0%} of the basis functions were kept, so "
+                  "many modes fit noise. Set tol to the relative noise level "
+                  f"of the data (the singular values suggest about "
+                  f"{10 * noise_floor:.1g}) or remove weak modes with select().")
         for prep, (w_lo, w_hi) in zip(preps, windows, strict=True):
             w, d, e = _fdm_solve(prep, tol * s_ref)
             inside = (w.real >= w_lo - margin) & (w.real <= w_hi + margin)
@@ -780,7 +959,18 @@ def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
     # keep the requested band and physically sensible modes
     keep = (omega.real >= lo) & (omega.real <= hi) & np.isfinite(amp)
     if not allow_growing:
-        keep &= omega.imag <= 0
+        # spurious growing poles are common but have large error estimates
+        growing = keep & (omega.imag > zero_tol) & (err < 1e-3 * np.abs(omega))
+        big = np.abs(amp) > 0.1 * np.max(np.abs(amp[keep]), initial=0)
+        if np.any(growing & big):
+            _warn(f"{int(np.sum(growing & big))} strong growing mode(s) were "
+                  "discarded; the signal may be non-stationary or dt wrong. "
+                  "Use allow_growing=True to see them.")
+        # undamped modes (an offset, a pure tone) may come out with a
+        # growth rate at rounding level; they are not growing
+        keep &= omega.imag <= zero_tol
+        tone = (omega.imag > 0) & (np.abs(omega.real) >= zero_tol)
+        omega = np.where(tone, omega.real + 0j, omega)
     omega, amp, err = omega[keep], amp[keep], err[keep]
 
     # a real signal is c_n = sum_k d_k z_k^n + conj(d_k) conj(z_k)^n
@@ -793,9 +983,33 @@ def harminv(signal, dt, *, omega_min=None, omega_max=None, method="fdm",
 
     keep = np.abs(amp) >= min_magnitude
     omega, amp, err = omega[keep], amp[keep], err[keep]
+    _check_result(omega, amp, err, real, dt, N)
 
     order = np.argsort(omega.real)
     return HarmInvResult(omega=omega[order], amplitude=amp[order],
                          error=err[order], real=real, t0=t0,
                          info={"method": method, "windows": windows,
-                               "tol": tol})
+                               "tol": tol, **diagnostics})
+
+
+def _check_result(omega, amp, err, real, dt, N):
+    """Warn about strong modes that point to a problem with the data."""
+    if not omega.size:
+        return
+    mag = np.abs(amp)
+    # strong, well-determined lines (a missing error estimate counts as small)
+    strong = (mag > 0.1 * mag.max()) & ~(err > 1e-3 * np.abs(omega))
+    nyq = np.pi / dt
+    if np.any(strong & (np.abs(omega.real) > 0.95 * nyq)):
+        _warn("strong lines within 5 % of the Nyquist frequency pi/dt; they "
+              "may be aliased. Sample faster or low-pass filter before sampling.",
+              stacklevel=4)
+    if real:
+        resolution = 2 * np.pi / (N * dt)
+        offset = ((omega.real == 0) & (-2 * omega.imag < resolution)
+                  & (mag > 0.1 * mag.max()))
+        if np.any(offset):
+            _warn("the signal contains an offset or a slow trend, fitted as a "
+                  "non-oscillating mode; remove it with remove_mean(), or with "
+                  "highpass(), which unlike detrend() does not bias decaying "
+                  "signals.", stacklevel=4)

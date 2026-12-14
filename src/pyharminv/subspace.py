@@ -68,7 +68,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.linalg import qr, svd
 
-from .core import HarmInvResult
+from .core import HarmInvResult, _band, _check_finite
 
 __all__ = ["SSIResult", "Stabilization", "mac", "output_correlation",
            "ssi", "ssi_cov", "ssi_data", "ssi_stabilization"]
@@ -131,21 +131,6 @@ class SSIResult(HarmInvResult):
             self.mode_shape = np.ones((K, 1), complex)
         if self.residue is None:
             self.residue = self.amplitude.reshape(K, 1, 1).astype(complex)
-
-    @property
-    def natural_frequency(self):
-        """Undamped natural angular frequencies ``abs(omega)``."""
-        return np.abs(self.omega)
-
-    @property
-    def damping_ratio(self):
-        """Damping ratios ``zeta = -Im(omega) / abs(omega)``.
-
-        For a mode of a damped oscillator ``x'' + 2 zeta w0 x' + w0^2 x``
-        this is ``zeta``; ``Q = 1 / (2 zeta)`` for weak damping.
-        """
-        with np.errstate(divide="ignore", invalid="ignore"):
-            return -self.omega.imag / np.abs(self.omega)
 
     @property
     def n_channels(self):
@@ -270,6 +255,7 @@ def _as_channels(y):
     if y.ndim != 2:
         raise ValueError("signal must have shape (n_samples,) or "
                          "(n_samples, n_channels)")
+    _check_finite(y)
     if y.shape[0] < y.shape[1]:
         raise ValueError("signal has more channels than samples; time runs "
                          "along the first axis")
@@ -495,7 +481,8 @@ def _identify(real_, n, dt, ref_channel, allow_growing, omega_min, omega_max):
 # --- public functions ----------------------------------------------------------
 
 def ssi(y, dt, order=None, *, method="cov", block_rows=None, ref_channel=0,
-        omega_min=None, omega_max=None, allow_growing=False):
+        omega_min=None, omega_max=None, allow_growing=False, f_min=None,
+        f_max=None):
     """Output-only modal identification by stochastic subspace identification.
 
     Parameters
@@ -536,6 +523,9 @@ def ssi(y, dt, order=None, *, method="cov", block_rows=None, ref_channel=0,
         Keep only modes with ``Re(omega)`` in this range.
     allow_growing : bool, optional
         Keep unstable poles (``Im(omega) > 0``), which are artefacts.
+    f_min, f_max : float, optional
+        Frequency range in cycles per unit time (Hz if ``dt`` is in
+        seconds), an alternative to ``omega_min`` and ``omega_max``.
 
     Returns
     -------
@@ -550,6 +540,7 @@ def ssi(y, dt, order=None, *, method="cov", block_rows=None, ref_channel=0,
     """
     if dt <= 0:
         raise ValueError("dt must be positive")
+    omega_min, omega_max = _band(omega_min, omega_max, f_min, f_max)
     real_ = _realization(y, method, block_rows, order)
     if order is None:
         order = _auto_order(real_.s, real_.max_order)

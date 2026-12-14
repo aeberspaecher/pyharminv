@@ -4,6 +4,7 @@ from scipy.optimize import curve_fit
 
 from pyharminv import (
     HarmInvResult,
+    HarmInvWarning,
     fdm_window,
     harminv,
     harminv_window,
@@ -154,7 +155,8 @@ def test_error_estimates_flag_spurious_modes():
     dt = 0.1
     t = dt * np.arange(300)
     x = synthetic_signal(t, omega, amp, real=True, noise=1e-3, rng=3)
-    r = harminv(x, dt, tol=1e-6)
+    with pytest.warns(HarmInvWarning, match="below the noise level"):
+        r = harminv(x, dt, tol=1e-6)
     idx = match(r, omega)
     spurious = np.setdiff1d(np.arange(len(r)), idx)
     assert len(spurious) > 0
