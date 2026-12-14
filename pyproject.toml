@@ -46,3 +46,13 @@ version = { attr = "pyharminv.__version__" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["legacy", "notebooks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "NPY"]
+# Single-letter names (l, O, ...) follow the notation of the papers.
+ignore = ["E731", "E741"]

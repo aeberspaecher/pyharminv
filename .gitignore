@@ -7,3 +7,6 @@ docs/_build/
 .pytest_cache/
 docs/notebooks/
 docs/generated/
+.coverage
+coverage.xml
+.ruff_cache/
