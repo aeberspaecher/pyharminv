@@ -21,6 +21,16 @@
 * Validation: tests compare with stored and live results of the harminv C
   program and check that `refine` reaches the Cramér-Rao bound. A weekly
   workflow re-executes all notebooks.
+* Course: eight teaching notebooks in `notebooks/course/` (Fourier limit,
+  Prony, matrix pencil, Padé and Froissart doublets, filter diagonalization,
+  Cramér-Rao bound, anti-resonances, SSI) with exercises and hidden
+  solutions, Colab and JupyterLite links; the documentation builds a
+  JupyterLite site under `lite/`. New page on conventions across NMR,
+  photonics, structural dynamics and electrical engineering.
+* `pyharminv.datasets` with `tuning_fork()`, a 12.5 s microphone recording
+  of a struck 440 Hz tuning fork (Siemens Stiftung, CC BY-SA 4.0; see
+  `datasets/NOTICE.md`). The package licence expression is now
+  `BSD-3-Clause AND CC-BY-SA-4.0`.
 * Fixed: undamped modes (a pure tone, an offset) whose growth rate came out
   at rounding level were discarded as growing, so `harminv` returned no
   modes for a pure cosine and biased amplitudes for a signal with an offset.

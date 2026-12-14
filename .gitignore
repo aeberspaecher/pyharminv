@@ -10,3 +10,4 @@ docs/generated/
 .coverage
 coverage.xml
 .ruff_cache/
+.jupyterlite.doit.db

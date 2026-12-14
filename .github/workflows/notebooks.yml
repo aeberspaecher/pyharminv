@@ -24,10 +24,10 @@ jobs:
       - name: Execute every notebook
         run: |
           mkdir -p executed
-          for nb in notebooks/*.ipynb; do
+          for nb in notebooks/*.ipynb notebooks/course/*.ipynb; do
             echo "::group::$nb"
             jupyter nbconvert --to notebook --execute \
-              --ExecutePreprocessor.timeout=1800 --output-dir executed "$nb"
+              --ExecutePreprocessor.timeout=1800 --output-dir "executed/$(dirname "$nb")" "$nb"
             echo "::endgroup::"
           done
       - uses: actions/upload-artifact@v4

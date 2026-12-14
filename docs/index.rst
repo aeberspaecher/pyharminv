@@ -20,6 +20,8 @@ Features
   transients and whose effect on the amplitudes is undone exactly.
 * **Stochastic subspace identification** (SSI-Cov, SSI-Data) for systems
   driven by unmeasured noise, with stabilization diagrams and mode shapes.
+* **A course** of eight units with exercises, from the Fourier resolution
+  limit to stochastic subspace identification, runnable in the browser.
 
 Install from GitHub:
 
@@ -31,7 +33,9 @@ Install from GitHub:
    :maxdepth: 2
 
    usage
+   course
    theory
    theory_ssi
+   conventions
    notebooks
    api
