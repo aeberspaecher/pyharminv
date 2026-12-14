@@ -13,13 +13,15 @@ author = "Alex Eberspaecher"
 copyright = "Alex Eberspaecher"
 version = release
 
-# The executed notebooks live in ../notebooks; Sphinx only reads files
-# below docs/, so copy them into docs/notebooks/ (git-ignored) on each build.
+# The executed notebooks live in ../notebooks (the course units in
+# ../notebooks/course); Sphinx only reads files below docs/, so copy them into
+# docs/notebooks/ (git-ignored) on each build.
 _nb_src = ROOT / "notebooks"
 _nb_dst = DOCS / "notebooks"
-_nb_dst.mkdir(exist_ok=True)
-for _nb in sorted(_nb_src.glob("*.ipynb")):
-    shutil.copy2(_nb, _nb_dst / _nb.name)
+for _nb in sorted(_nb_src.glob("**/*.ipynb")):
+    _target = _nb_dst / _nb.relative_to(_nb_src)
+    _target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(_nb, _target)
 
 extensions = [
     "sphinx.ext.autodoc",

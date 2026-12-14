@@ -170,6 +170,16 @@ the executed notebooks from [`notebooks/`](https://github.com/aeberspaecher/pyha
 | [06 Choosing an identification method](https://github.com/aeberspaecher/pyharminv/blob/main/notebooks/06_choosing_an_identification_method.ipynb) | `harminv` versus SSI-Cov versus SSI-Data, with a decision table |
 | [07 SSI under extreme noise](https://github.com/aeberspaecher/pyharminv/blob/main/notebooks/07_ssi_extreme_noise.ipynb) | Identification with measurement noise up to 30 times the signal |
 
+A [course](https://aeberspaecher.github.io/pyharminv/course.html) of eight
+units in [`notebooks/course/`](https://github.com/aeberspaecher/pyharminv/tree/main/notebooks/course)
+builds the method up from the Fourier resolution limit, Prony's method and
+the matrix pencil to filter diagonalization, the Cramér-Rao bound,
+anti-resonances and SSI, with exercises and hidden solutions. Every unit
+opens in Colab or runs in the browser with JupyterLite. A
+[conventions page](https://aeberspaecher.github.io/pyharminv/conventions.html)
+maps the notation to NMR, photonics, structural dynamics and electrical
+engineering.
+
 `examples/lorentz_fit.py` produces the figure above.
 
 ## Development
