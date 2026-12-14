@@ -202,8 +202,9 @@ def pole_plot(result: HarmInvResult, dt: float | None = None, *, ax: Axes | None
     ok = _confident(result, max_rel_error)
     if plane == "z" and result.real:
         size, ok = np.tile(size, 2), np.tile(ok, 2)
-    ax.scatter(x[~ok], y[~ok], s=size[~ok], facecolors="none",
-               edgecolors=_DATA, lw=0.8, label="doubtful (large error)")
+    if np.any(~ok):
+        ax.scatter(x[~ok], y[~ok], s=size[~ok], facecolors="none",
+                   edgecolors=_DATA, lw=0.8, label="doubtful (large error)")
     kwargs.setdefault("color", _FIT)
     kwargs.setdefault("label", "modes")
     ax.scatter(x[ok], y[ok], s=size[ok], edgecolors="white", linewidths=0.8,
@@ -300,8 +301,9 @@ def residual_plot(result: HarmInvResult, signal: ArrayLike, dt: float | None = N
     else:
         ax.plot(t, r, color=_ACCENT, **kwargs)
     rel = np.sqrt(np.mean(np.abs(r) ** 2) / np.mean(np.abs(c) ** 2))
+    # pad: leave room for the axis offset text (e.g. 1e-13) above the plot
     ax.set_title(f"residual, rms {rel:.2g} of the signal", loc="left",
-                 fontsize="medium")
+                 fontsize="medium", pad=16)
     ax.set_xlabel("t")
     ax.set_ylabel("signal − fit")
     _quiet(ax)
