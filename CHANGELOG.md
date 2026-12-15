@@ -17,6 +17,13 @@
 * `frf_modes` identifies modes from one or several frequency response
   functions with a rational AAA fit (common poles for several FRFs), and
   `aaa` exposes the AAA algorithm itself.
+* `pyharminv.io`: `read_wav`, `read_uff58`/`write_uff58` (universal file
+  dataset 58, ASCII, checked against pyuff in both directions) and
+  `read_signal` for `.wav`, `.uff`/`.unv`, `.npy` and text tables.
+* `pyharminv` command line tool (also `python -m pyharminv`) for batch
+  processing of many files with `harminv`, `esprit`, `ssi` or `frf_modes`,
+  writing a table, CSV or JSON.
+* `HarmInvResult.table` no longer fails after a multichannel `refine`.
 * `Stabilization.modes` picks the modes from a stabilization diagram
   automatically (hierarchical clustering of the stable poles by frequency
   and MAC), and `Stabilization.plot(modes=...)` marks them.

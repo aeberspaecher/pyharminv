@@ -27,6 +27,9 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Physics",
 ]
 
+[project.scripts]
+pyharminv = "pyharminv.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/aeberspaecher/pyharminv"
 Source = "https://github.com/aeberspaecher/pyharminv"

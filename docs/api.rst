@@ -48,6 +48,23 @@ Frequency response functions
 .. autoclass:: AAAResult
    :members:
 
+Files
+-----
+
+.. automodule:: pyharminv.io
+   :no-members:
+
+.. autofunction:: pyharminv.io.read_signal
+
+.. autofunction:: pyharminv.io.read_wav
+
+.. autofunction:: pyharminv.io.read_uff58
+
+.. autofunction:: pyharminv.io.write_uff58
+
+.. autoclass:: pyharminv.io.UFF58Record
+   :members:
+
 Mode tracking
 -------------
 

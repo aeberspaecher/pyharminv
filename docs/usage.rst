@@ -376,6 +376,38 @@ continues its track if its complex frequency moved by less than
 it was missing in at most ``max_gap`` windows. Pass ``fit`` to use another
 method per window, for example ``ssi`` for noise-driven data.
 
+Files and the command line
+--------------------------
+
+:mod:`pyharminv.io` reads WAV files (:func:`~pyharminv.io.read_wav`) and the
+function records of universal files, dataset 58
+(:func:`~pyharminv.io.read_uff58`, :func:`~pyharminv.io.write_uff58`), the
+exchange format of modal testing software, with node and direction
+labels. :func:`~pyharminv.io.read_signal` picks the reader by extension
+and also reads ``.npy`` files and text tables::
+
+    from pyharminv.io import read_signal, read_uff58
+
+    y, dt = read_signal("run.uff")            # all time responses as columns
+    frfs = [r for r in read_uff58("test.uff") if r.function_type == 4]
+
+The ``pyharminv`` command processes many files at once and prints one row
+per mode and file (frequency in Hz, damping ratio, Q, width, magnitude,
+phase, error), as a table, CSV or JSON:
+
+.. code-block:: sh
+
+   pyharminv tap_*.wav --f-min 100 --f-max 2000 --tol 1e-3 --format csv -o modes.csv
+   pyharminv test.uff                       # FRF records: frf_modes
+   pyharminv run.uff --method ssi --order 40 --max-damping 0.1
+   pyharminv data.csv --dt 1e-3 --columns 0 2 --refine
+
+``--method`` is ``harminv`` (default for time data), ``esprit``, ``ssi`` or
+``frf`` (default for universal files with FRF records); ``--min-magnitude``,
+``--max-error`` (Hz) and ``--max-damping`` filter the modes. Files that fail
+are reported on standard error and the others are still processed; the
+exit status is 1 then. ``python -m pyharminv`` works too.
+
 Example
 -------
 

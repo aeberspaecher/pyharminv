@@ -250,7 +250,8 @@ def frf_modes(frf: ArrayLike, freq: ArrayLike, *,
     HarmInvResult or MultiHarmInvResult
         ``error`` is the distance of each pole to the closest pole of a
         second fit to every other sample. ``info`` holds the ``aaa`` result
-        and the relative ``rms_residual`` of the fit.
+        (in the frequency variable ``w / info["frequency_scale"]``) and the
+        relative ``rms_residual`` of the fit.
     """
     if sign not in (-1, 1):
         raise ValueError("sign must be -1 or +1")
@@ -287,13 +288,14 @@ def frf_modes(frf: ArrayLike, freq: ArrayLike, *,
     lo = lo_d if omega_min is None else float(omega_min)
     hi = hi_d if omega_max is None else float(omega_max)
 
-    fit = aaa(w_all, H_all, tol=tol, max_degree=max_degree)
-    poles = fit.poles()
+    scale = float(np.max(np.abs(w_all)))            # well-conditioned support points
+    fit = aaa(w_all / scale, H_all, tol=tol, max_degree=max_degree)
+    poles = fit.poles() * scale
     if fit.errors[-1] > tol and fit.degree >= max_degree:
         _warn(f"the AAA fit reached max_degree={max_degree} with a relative error of "
               f"{fit.errors[-1]:.2g} > tol={tol:g}; for noisy data set tol to the relative "
               "noise level")
-    half = aaa(w_all[::2], H_all[::2], tol=tol, max_degree=max_degree).poles()
+    half = aaa(w_all[::2] / scale, H_all[::2], tol=tol, max_degree=max_degree).poles() * scale
     resid = _residues_lsq(w_all, H_all, poles) if len(poles) else np.zeros((0, H.shape[1]))
     model = (1 / (w_all[:, None] - poles[None, :])) @ resid if len(poles) else 0 * H_all
     rms = np.sqrt(np.mean(np.abs(H_all - model) ** 2) / np.mean(np.abs(H_all) ** 2))
@@ -313,7 +315,8 @@ def frf_modes(frf: ArrayLike, freq: ArrayLike, *,
         omega, d, err = omega[ok], d[ok], err[ok]
     srt = np.argsort(omega.real)
     omega, d, err = omega[srt], d[srt], err[srt]
-    info = {"method": "aaa", "aaa": fit, "rms_residual": float(rms), "degree": fit.degree}
+    info = {"method": "aaa", "aaa": fit, "frequency_scale": scale,
+            "rms_residual": float(rms), "degree": fit.degree}
     res = MultiHarmInvResult(omega, d[:, ref_channel], err, real, 0.0, info,
                              amplitudes=d, ref_channel=ref_channel)
     if one_channel:
