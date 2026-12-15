@@ -458,8 +458,9 @@ class HarmInvResult:
         if "center_std" in self.info:
             cols.update(frequency_std=self.info["center_std"] * f,
                         width_std=self.info["width_std"] * f,
-                        Q_std=self.info["Q_std"],
-                        magnitude_std=self.info["amplitude_std"])
+                        Q_std=self.info["Q_std"])
+            if "amplitude_std" in self.info:
+                cols.update(magnitude_std=self.info["amplitude_std"])
         return cols
 
     def to_dataframe(self, frequency_unit: Literal["angular", "Hz"] = "angular"

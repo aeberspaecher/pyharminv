@@ -1,0 +1,112 @@
+import numpy as np
+import pytest
+
+from pyharminv import AAAResult, HarmInvResult, HarmInvWarning, MultiHarmInvResult, aaa, frf_modes
+
+OMEGA = np.array([1.0 - 0.01j, 1.5 - 0.02j, 2.3 - 0.05j])
+AMP = np.array([1.0, 0.5j, 0.3])          # of h(t) = Re sum a exp(-1j omega t)
+W = np.linspace(0.2, 3, 400)
+
+
+def frf(w, amp=AMP, omega=OMEGA):
+    """FRF of the real impulse response, exp(-1j w t) convention."""
+    d = amp / 2
+    return sum(d[k] / (1j * (w + omega[k])) + np.conj(d[k]) / (1j * (w - np.conj(omega[k])))
+               for k in range(len(omega)))
+
+
+def test_aaa_approximates_and_finds_poles():
+    z = np.linspace(-1, 1, 200)
+    f = 1 / (z - 0.3j) + 2 / (z + 0.5 - 0.2j)
+    r = aaa(z, f)
+    assert isinstance(r, AAAResult) and r.degree == 2
+    zz = np.linspace(-1, 1, 77)
+    ref = (1 / (zz - 0.3j) + 2 / (zz + 0.5 - 0.2j))[:, None]
+    np.testing.assert_allclose(r(zz), ref, atol=1e-10)
+    np.testing.assert_allclose(r(z[:3]), f[:3, None], atol=1e-12)
+    p = np.sort_complex(r.poles())
+    np.testing.assert_allclose(p, [-0.5 + 0.2j, 0.3j], atol=1e-10)
+    np.testing.assert_allclose(r.residues(p)[:, 0], [2, 1], atol=1e-9)
+    # an entire function: no small degree, but an accurate fit
+    e = aaa(z, np.exp(z), tol=1e-12)
+    assert np.max(np.abs(e(zz)[:, 0] - np.exp(zz))) < 1e-10
+
+
+def test_aaa_bad_input():
+    with pytest.raises(ValueError):
+        aaa([0, 0, 1], [1, 2, 3])
+    with pytest.raises(ValueError):
+        aaa([0, 1, 2], np.ones((2, 2)))
+    with pytest.raises(ValueError):
+        aaa([0, 1, 2], [1, np.nan, 3])
+
+
+def test_frf_exact():
+    r = frf_modes(frf(W), W)
+    assert type(r) is HarmInvResult and r.real
+    np.testing.assert_allclose(r.omega, OMEGA, atol=1e-10)
+    np.testing.assert_allclose(r.amplitude, AMP, atol=1e-10)
+    assert np.all(r.error < 1e-8)
+    assert r.info["rms_residual"] < 1e-10
+    # the same in Hz
+    rh = frf_modes(frf(W), W / (2 * np.pi), frequency_unit="Hz")
+    np.testing.assert_allclose(rh.omega, OMEGA, atol=1e-10)
+    # band
+    rb = frf_modes(frf(W), W, f_min=1.2 / (2 * np.pi))
+    np.testing.assert_allclose(rb.omega, OMEGA[1:], atol=1e-10)
+    # the physics convention is the complex conjugate for a real response
+    rp = frf_modes(np.conj(frf(W)), W, sign=1)
+    np.testing.assert_allclose(rp.omega, OMEGA, atol=1e-10)
+
+
+def test_frf_complex_response():
+    d = np.array([0.5, 1j, -0.2])
+    for sign in (-1, 1):
+        if sign == -1:
+            w = -W                           # poles at -omega near the samples
+            H = sum(d[k] / (1j * (w + OMEGA[k])) for k in range(3))
+        else:
+            H = sum(1j * d[k] / (W - OMEGA[k]) for k in range(3))
+            w = W
+        r = frf_modes(H, w, sign=sign, real=False)
+        assert not r.real
+        np.testing.assert_allclose(r.omega, OMEGA, atol=1e-10)
+        np.testing.assert_allclose(r.amplitude, d, atol=1e-10)
+
+
+def test_frf_several_channels():
+    amp2 = AMP * np.array([1, 2, 3])
+    H = np.stack([frf(W), frf(W, amp2)], axis=1)
+    r = frf_modes(H, W, ref_channel=1)
+    assert isinstance(r, MultiHarmInvResult) and r.n_channels == 2
+    np.testing.assert_allclose(r.omega, OMEGA, atol=1e-10)
+    np.testing.assert_allclose(r.amplitudes, np.stack([AMP, amp2], 1), atol=1e-9)
+    np.testing.assert_allclose(r.amplitude, amp2, atol=1e-9)
+
+
+def test_frf_noisy():
+    rng = np.random.default_rng(0)
+    H = frf(W)
+    noise = 0.002 * np.abs(H).max()
+    errs = []
+    for _ in range(5):
+        Hn = H + noise * (rng.standard_normal(len(W)) + 1j * rng.standard_normal(len(W)))
+        r = frf_modes(Hn, W, tol=2 * noise / np.abs(H).max()).select(min_magnitude=0.1)
+        assert len(r) == 3
+        errs.append(np.abs(r.omega - OMEGA))
+    assert np.max(errs) < 5e-3
+
+
+def test_frf_warnings_and_errors():
+    rng = np.random.default_rng(1)
+    Hn = frf(W) + 0.05 * (rng.standard_normal(len(W)) + 1j * rng.standard_normal(len(W)))
+    with pytest.warns(HarmInvWarning, match="max_degree"):
+        frf_modes(Hn, W, tol=1e-6, max_degree=20)
+    with pytest.raises(ValueError):
+        frf_modes(frf(W), W, sign=0)
+    with pytest.raises(ValueError):
+        frf_modes(frf(W), -W)
+    with pytest.raises(ValueError):
+        frf_modes(frf(W)[:10], W)
+    with pytest.raises(ValueError):
+        frf_modes(np.stack([frf(W)] * 2, 1), W, ref_channel=2)

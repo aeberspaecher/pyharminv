@@ -327,6 +327,32 @@ On the same data their accuracy is close to that of :func:`~pyharminv.harminv`
 (ERA somewhat lower); unlike ``harminv`` they solve one global problem, so
 they suit records of up to a few thousand samples.
 
+Frequency response functions
+----------------------------
+
+When the measurement is an FRF rather than a time signal (shaker tests,
+impedance or network analysers, transmission spectra),
+:func:`~pyharminv.frf_modes` fits a rational function with the AAA
+algorithm and returns its poles as modes, with the amplitudes of the
+corresponding impulse response, so the result compares directly with
+``harminv``::
+
+    from pyharminv import frf_modes
+
+    r = frf_modes(H, f, frequency_unit="Hz", tol=rel_noise)   # H.shape == (M,)
+    r = frf_modes(H, f, frequency_unit="Hz")                  # (M, n_channels): common poles
+    r.select(min_magnitude=...)                               # drop weak spurious poles
+
+The default ``sign=-1`` is the engineering and NumPy convention
+``H(w) = int h(t) exp(-1j w t) dt``; pass ``sign=+1`` for the physics
+convention. For a real impulse response (``real=True``, the default) give
+the FRF at non-negative frequencies; it is mirrored before the fit. As
+with ``tol`` in ``harminv``, set ``tol`` to the relative noise level
+(rms noise over the largest ``abs(H)``). An FRF computed by an FFT of
+sampled data is periodic in frequency; fit it well below the Nyquist
+frequency. :func:`~pyharminv.aaa` is also available on its own for
+rational approximation of any sampled function.
+
 Following modes over time
 -------------------------
 
@@ -349,6 +375,38 @@ continues its track if its complex frequency moved by less than
 ``max_jump`` (default a quarter of the Fourier resolution of a window) and
 it was missing in at most ``max_gap`` windows. Pass ``fit`` to use another
 method per window, for example ``ssi`` for noise-driven data.
+
+Files and the command line
+--------------------------
+
+:mod:`pyharminv.io` reads WAV files (:func:`~pyharminv.io.read_wav`) and the
+function records of universal files, dataset 58
+(:func:`~pyharminv.io.read_uff58`, :func:`~pyharminv.io.write_uff58`), the
+exchange format of modal testing software, with node and direction
+labels. :func:`~pyharminv.io.read_signal` picks the reader by extension
+and also reads ``.npy`` files and text tables::
+
+    from pyharminv.io import read_signal, read_uff58
+
+    y, dt = read_signal("run.uff")            # all time responses as columns
+    frfs = [r for r in read_uff58("test.uff") if r.function_type == 4]
+
+The ``pyharminv`` command processes many files at once and prints one row
+per mode and file (frequency in Hz, damping ratio, Q, width, magnitude,
+phase, error), as a table, CSV or JSON:
+
+.. code-block:: sh
+
+   pyharminv tap_*.wav --f-min 100 --f-max 2000 --tol 1e-3 --format csv -o modes.csv
+   pyharminv test.uff                       # FRF records: frf_modes
+   pyharminv run.uff --method ssi --order 40 --max-damping 0.1
+   pyharminv data.csv --dt 1e-3 --columns 0 2 --refine
+
+``--method`` is ``harminv`` (default for time data), ``esprit``, ``ssi`` or
+``frf`` (default for universal files with FRF records); ``--min-magnitude``,
+``--max-error`` (Hz) and ``--max-damping`` filter the modes. Files that fail
+are reported on standard error and the others are still processed; the
+exit status is 1 then. ``python -m pyharminv`` works too.
 
 Example
 -------
@@ -460,6 +518,22 @@ A pole is stable if a pole at the previous order matches its natural
 frequency (``freq_tol``, default 1 %), damping ratio (``damping_tol``, 5 %)
 and, for several channels, mode shape (``mac_tol``, MAC 0.98). Physical
 modes form vertical lines of stable poles.
+
+:meth:`Stabilization.modes <pyharminv.Stabilization.modes>` reads the
+diagram automatically, as operational modal analysis software does for
+monitoring: it clusters the stable poles by natural frequency and MAC and
+keeps the clusters that appear in at least half of the orders, returning
+one representative pole per cluster:
+
+.. code-block:: python
+
+   modes = st.modes()                  # SSIResult, one pole per cluster
+   modes.info["cluster_size"]          # in how many orders each mode appeared
+   modes.info["frequency_std"]         # scatter over the cluster
+   st.plot(modes=modes)                # marks the picked modes
+
+Coloured excitation can also give stable poles; with one channel, where
+the shape criterion is missing, check weak modes by hand.
 
 Block rows and sampling
 ~~~~~~~~~~~~~~~~~~~~~~~

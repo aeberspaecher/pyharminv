@@ -642,14 +642,116 @@ class Stabilization:
         cat = np.concatenate
         return cat(o), cat(w), cat(z), cat(s)
 
+    def modes(self, *, distance: float | None = None, min_fraction: float = 0.5,
+              min_damping: float = 0.0, max_damping: float = 0.2) -> SSIResult:
+        """Pick the physical modes from the diagram automatically.
+
+        The stable poles (in frequency, damping and shape) with a damping
+        ratio between ``min_damping`` and ``max_damping`` are grouped by
+        hierarchical clustering (average linkage) with the distance
+
+        ``d_ij = |w_i - w_j| / max(w_i, w_j) + (1 - MAC_ij)``
+
+        between natural frequencies ``w`` and mode shapes (the MAC term is
+        left out for one channel), as in Magalhães, Cunha and Caetano (2009)
+        and Reynders, Houbrechts and De Roeck (2012). A cluster is a
+        physical mode if it holds poles from at least ``min_fraction`` of
+        the model orders; noise poles scatter and form small clusters.
+
+        Coloured excitation or a harmonic in the input can also give stable
+        poles, which no automatic rule can tell from a structural mode;
+        inspect weak modes (small ``abs(amplitude)``), especially with one
+        channel, where the shape criterion does not help.
+
+        Parameters
+        ----------
+        distance : float, optional
+            Largest average distance within a cluster. Default twice the
+            ``freq_tol`` of :func:`ssi_stabilization`.
+        min_fraction : float, optional
+            Smallest fraction of the orders a cluster must appear in.
+        min_damping, max_damping : float, optional
+            Range of accepted damping ratios.
+
+        Returns
+        -------
+        SSIResult
+            One mode per cluster: the pole closest to all others of its
+            cluster (the medoid), sorted by frequency. ``info`` gains, per
+            mode, ``"cluster_size"`` (number of orders), ``"cluster_order"``
+            (model order of the chosen pole) and the standard deviations
+            over the cluster ``"frequency_std"`` (of ``abs(omega)``) and
+            ``"damping_std"``: a measure of how well the mode is determined.
+        """
+        from scipy.cluster.hierarchy import fcluster, linkage
+        from scipy.spatial.distance import squareform
+
+        if not 0 < min_fraction <= 1:
+            raise ValueError("min_fraction must lie in (0, 1]")
+        if distance is None:
+            distance = 2 * self.info.get("freq_tol", 0.01)
+        cand = []
+        for k, r in enumerate(self.results):
+            z = r.damping_ratio
+            ok = self.stable(k) & (z >= min_damping) & (z <= max_damping)
+            cand += [(k, i) for i in np.flatnonzero(ok)]
+        template = self.results[-1]
+        if len(cand) < 2:
+            return _empty_like(template)
+        wn = np.array([self.results[k].natural_frequency[i] for k, i in cand])
+        zeta = np.array([self.results[k].damping_ratio[i] for k, i in cand])
+        shapes = np.array([self.results[k].mode_shape[i] for k, i in cand])
+        order_of = np.array([self.orders[k] for k, _ in cand])
+        d = np.abs(wn[:, None] - wn[None, :]) / np.maximum(wn[:, None], wn[None, :])
+        if shapes.shape[1] > 1:
+            d = d + 1 - mac(shapes)
+        np.fill_diagonal(d, 0.0)
+        d = 0.5 * (d + d.T)
+        labels = fcluster(linkage(squareform(d, checks=False), "average"),
+                          t=distance, criterion="distance")
+        picks, size, f_std, z_std = [], [], [], []
+        need = min_fraction * len(self.orders)
+        for lab in np.unique(labels):
+            members = np.flatnonzero(labels == lab)
+            n_orders = len(np.unique(order_of[members]))
+            if n_orders < need:
+                continue
+            medoid = members[np.argmin(d[np.ix_(members, members)].sum(axis=1))]
+            picks.append(cand[medoid])
+            size.append(n_orders)
+            f_std.append(np.std(wn[members]))
+            z_std.append(np.std(zeta[members]))
+        if not picks:
+            return _empty_like(template)
+        parts = [self.results[k][[i]] for k, i in picks]
+        out = SSIResult(np.concatenate([p.omega for p in parts]),
+                        np.concatenate([p.amplitude for p in parts]),
+                        np.concatenate([p.error for p in parts]),
+                        template.real, template.t0, dict(template.info),
+                        mode_shape=np.concatenate([p.mode_shape for p in parts]),
+                        residue=np.concatenate([p.residue for p in parts]),
+                        order=max(self.orders[k] for k, _ in picks))
+        out.info.update(cluster_size=np.array(size), frequency_std=np.array(f_std),
+                        damping_std=np.array(z_std),
+                        cluster_order=np.array([self.orders[k] for k, _ in picks]))
+        srt = np.argsort(out.omega.real)
+        info = dict(out.info)
+        for key in ("cluster_size", "frequency_std", "damping_std", "cluster_order"):
+            info[key] = info[key][srt]
+        out = out[srt]
+        out.info = info
+        return out
+
     def plot(self, ax: Axes | None = None, *,
-             frequency_unit: Literal["angular", "Hz"] = "angular", **kwargs: Any) -> Axes:
+             frequency_unit: Literal["angular", "Hz"] = "angular",
+             modes: HarmInvResult | None = None, **kwargs: Any) -> Axes:
         """Draw the stabilization diagram with matplotlib.
 
         Stable poles are drawn as filled circles, poles stable in frequency
         only as small crosses, the rest as dots. ``frequency_unit`` is
         ``"angular"`` (``Re omega``) or ``"Hz"`` (``Re omega / 2 pi``).
-        Returns the axes.
+        ``modes``, e.g. the result of :meth:`modes`, are marked by vertical
+        lines. Returns the axes.
         """
         import matplotlib.pyplot as plt
 
@@ -664,9 +766,20 @@ class Stabilization:
             ax.plot(f[rest], np.full(rest.sum(), n), ".", color="0.75", ms=3)
             ax.plot(f[sf], np.full(sf.sum(), n), "x", color="C1", ms=4)
             ax.plot(f[st], np.full(st.sum(), n), "o", color="C0", ms=4, **kwargs)
+        if modes is not None:
+            for w in modes.omega.real * scale:
+                ax.axvline(w, color="C3", lw=1, ls="--")
         ax.set_xlabel("frequency / Hz" if frequency_unit == "Hz" else "Re ω")
         ax.set_ylabel("model order")
         return ax
+
+
+def _empty_like(r: SSIResult) -> SSIResult:
+    """A result without modes with the channels of ``r``."""
+    C = r.n_channels
+    return SSIResult(np.zeros(0, complex), np.zeros(0, complex), np.zeros(0), r.real, r.t0,
+                     dict(r.info), mode_shape=np.zeros((0, C), complex),
+                     residue=np.zeros((0, C, C), complex), order=r.order)
 
 
 def ssi_stabilization(y: ArrayLike, dt: float, orders: Iterable[int], *,
@@ -730,4 +843,5 @@ def ssi_stabilization(y: ArrayLike, dt: float, orders: Iterable[int], *,
         prev = r
     return Stabilization(orders, results, sf, sd, ss,
                          info={"method": real_.method, "block_rows": real_.i, "dt": dt,
+                               "freq_tol": freq_tol,
                                "singular_values": real_.s})

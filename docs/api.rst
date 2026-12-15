@@ -33,6 +33,38 @@ ESPRIT and ERA
 
 .. autofunction:: era
 
+Frequency response functions
+----------------------------
+
+.. automodule:: pyharminv.frf
+   :no-members:
+
+.. currentmodule:: pyharminv
+
+.. autofunction:: frf_modes
+
+.. autofunction:: aaa
+
+.. autoclass:: AAAResult
+   :members:
+
+Files
+-----
+
+.. automodule:: pyharminv.io
+   :no-members:
+
+.. autofunction:: pyharminv.io.read_signal
+
+.. autofunction:: pyharminv.io.read_wav
+
+.. autofunction:: pyharminv.io.read_uff58
+
+.. autofunction:: pyharminv.io.write_uff58
+
+.. autoclass:: pyharminv.io.UFF58Record
+   :members:
+
 Mode tracking
 -------------
 

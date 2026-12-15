@@ -41,7 +41,17 @@ widths and amplitudes from short signals.
   amplitudes is undone exactly.
 * **Stochastic subspace identification** (SSI-Cov and SSI-Data) for systems
   driven by unmeasured broadband noise (operational modal analysis), with
-  stabilization diagrams, mode shapes, damping ratios and the MAC.
+  stabilization diagrams with automatic mode picking, mode shapes, damping
+  ratios and the MAC.
+* **Several channels** with common poles (`harminv` on an `(N, n_channels)`
+  array): mode shapes and a joint maximum likelihood fit.
+* **Classic methods** for comparison: ESPRIT and the eigensystem realization
+  algorithm (`esprit`, `era`), and **FRF fitting** with the AAA rational
+  approximation (`frf_modes`, `aaa`).
+* **Mode tracking** over sliding windows (`track_modes`) for drifting
+  frequencies.
+* **Files and batch runs:** WAV and universal file format 58 readers
+  (`pyharminv.io`) and a `pyharminv` command line tool.
 
 ## Installation
 
@@ -151,6 +161,17 @@ from pyharminv import padeapprox
 r = padeapprox(np.exp, 4, 4)     # from a function or its Taylor coefficients
 r(0.5), r.poles, r.residues, r.zeros
 ```
+
+### Command line and batch processing
+
+```sh
+pyharminv tap_*.wav --f-min 100 --f-max 2000 --tol 1e-3 --format csv -o modes.csv
+pyharminv frf.uff                        # FRF records (dataset 58): AAA fit
+pyharminv run.uff --method ssi --order 40 --max-damping 0.1
+```
+
+Inputs can be `.wav`, `.uff`/`.unv` (dataset 58), `.npy` or text tables;
+the output is one row per mode and file, as a table, CSV or JSON.
 
 ## Documentation and notebooks
 
