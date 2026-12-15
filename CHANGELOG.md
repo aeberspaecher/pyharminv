@@ -14,6 +14,9 @@
 * `track_modes` fits overlapping windows of a long record and links the
   modes into `ModeTracks` (frequency, damping ratio, Q and width over time,
   `select(min_coverage)`, `plot`).
+* `frf_modes` identifies modes from one or several frequency response
+  functions with a rational AAA fit (common poles for several FRFs), and
+  `aaa` exposes the AAA algorithm itself.
 * `Stabilization.modes` picks the modes from a stabilization diagram
   automatically (hierarchical clustering of the stable poles by frequency
   and MAC), and `Stabilization.plot(modes=...)` marks them.

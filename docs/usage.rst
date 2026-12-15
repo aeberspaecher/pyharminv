@@ -327,6 +327,32 @@ On the same data their accuracy is close to that of :func:`~pyharminv.harminv`
 (ERA somewhat lower); unlike ``harminv`` they solve one global problem, so
 they suit records of up to a few thousand samples.
 
+Frequency response functions
+----------------------------
+
+When the measurement is an FRF rather than a time signal (shaker tests,
+impedance or network analysers, transmission spectra),
+:func:`~pyharminv.frf_modes` fits a rational function with the AAA
+algorithm and returns its poles as modes, with the amplitudes of the
+corresponding impulse response, so the result compares directly with
+``harminv``::
+
+    from pyharminv import frf_modes
+
+    r = frf_modes(H, f, frequency_unit="Hz", tol=rel_noise)   # H.shape == (M,)
+    r = frf_modes(H, f, frequency_unit="Hz")                  # (M, n_channels): common poles
+    r.select(min_magnitude=...)                               # drop weak spurious poles
+
+The default ``sign=-1`` is the engineering and NumPy convention
+``H(w) = int h(t) exp(-1j w t) dt``; pass ``sign=+1`` for the physics
+convention. For a real impulse response (``real=True``, the default) give
+the FRF at non-negative frequencies; it is mirrored before the fit. As
+with ``tol`` in ``harminv``, set ``tol`` to the relative noise level
+(rms noise over the largest ``abs(H)``). An FRF computed by an FFT of
+sampled data is periodic in frequency; fit it well below the Nyquist
+frequency. :func:`~pyharminv.aaa` is also available on its own for
+rational approximation of any sampled function.
+
 Following modes over time
 -------------------------
 
