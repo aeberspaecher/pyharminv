@@ -89,6 +89,17 @@ def _band(omega_min, omega_max, f_min, f_max):
     return omega_min, omega_max
 
 
+#: entries of ``info`` that hold one value per mode and follow a selection
+_PER_MODE_INFO = frozenset({
+    "omega_std", "center_std", "width_std", "Q_std", "amplitude_std", "magnitude_std",
+    "cluster_size", "cluster_order", "frequency_std", "damping_std"})
+
+
+def _select_info(info, idx):
+    """Copy of ``info`` for the modes ``idx``."""
+    return {k: np.asarray(v)[idx] if k in _PER_MODE_INFO else v for k, v in info.items()}
+
+
 def _check_finite(x, name="signal"):
     if not np.all(np.isfinite(x)):
         bad = int(np.sum(~np.isfinite(x)))
@@ -191,7 +202,7 @@ class HarmInvResult:
         idx = np.atleast_1d(np.arange(len(self))[idx])
         return HarmInvResult(self.omega[idx], self.amplitude[idx],
                              self.error[idx], self.real, self.t0,
-                             dict(self.info))
+                             _select_info(self.info, idx))
 
     def select(self, *, min_magnitude: float = 0.0, max_error: float = np.inf,
                max_rel_error: float = np.inf, max_width: float = np.inf,
@@ -261,7 +272,8 @@ class HarmInvResult:
         HarmInvResult
             The refined modes. ``error`` holds the standard deviation of each
             complex frequency estimated from the residual and the Jacobian;
-            ``info`` also contains ``omega_std``, ``amplitude_std``, the
+            ``info`` also contains ``omega_std``, ``amplitude_std`` (of the
+            complex amplitude), ``magnitude_std`` (of its absolute value), the
             noise estimate ``sigma`` from the residual (standard deviation
             per real component, like the ``noise`` argument of
             :func:`~pyharminv.synthetic_signal`) and the optimizer's result.
@@ -323,6 +335,11 @@ class HarmInvResult:
         var = np.diag(cov).reshape(4, K)
         omega_std = np.sqrt(var[0] + var[1])
         amp_std = np.sqrt(var[2] + var[3])
+        # standard deviation of abs(d), to first order
+        phase = np.angle(d)
+        c_d = cov[2 * K + np.arange(K), 3 * K + np.arange(K)]
+        mag_std = np.sqrt(np.maximum(np.cos(phase) ** 2 * var[2] + np.sin(phase) ** 2 * var[3]
+                                     + 2 * np.cos(phase) * np.sin(phase) * c_d, 0))
         noise = np.sqrt(sigma2)
         # Q = -Re(omega) / (2 Im(omega)), to first order with the covariance
         # of the real and imaginary part of each frequency
@@ -337,6 +354,7 @@ class HarmInvResult:
         order = np.argsort(w.real)
         info = dict(self.info)
         info.update(omega_std=omega_std[order], amplitude_std=amp_std[order],
+                    magnitude_std=mag_std[order],
                     center_std=np.sqrt(var[0])[order],
                     width_std=2 * np.sqrt(var[1])[order], Q_std=Q_std[order],
                     sigma=noise, least_squares=sol)
@@ -395,7 +413,7 @@ class HarmInvResult:
             be estimated as the difference between a measured spectrum and
             :meth:`spectrum` at a frequency away from the lines.
         max_abs : float, optional
-            Discard zeros with ``abs(z) > max_abs``. Defaults to 100 times
+            Discard zeros with ``abs(z) > max_abs``. Defaults to 10 times
             the largest ``abs(omega)``; zeros far beyond all poles are not
             determined by the fitted modes.
 
@@ -459,8 +477,8 @@ class HarmInvResult:
             cols.update(frequency_std=self.info["center_std"] * f,
                         width_std=self.info["width_std"] * f,
                         Q_std=self.info["Q_std"])
-            if "amplitude_std" in self.info:
-                cols.update(magnitude_std=self.info["amplitude_std"])
+            if "magnitude_std" in self.info:
+                cols.update(magnitude_std=self.info["magnitude_std"])
         return cols
 
     def to_dataframe(self, frequency_unit: Literal["angular", "Hz"] = "angular"
@@ -1008,13 +1026,7 @@ def harminv(signal: ArrayLike, dt: float, *, omega_min: float | None = None,
     # keep the requested band and physically sensible modes
     keep = (omega.real >= lo) & (omega.real <= hi) & np.isfinite(amp)
     if not allow_growing:
-        # spurious growing poles are common but have large error estimates
-        growing = keep & (omega.imag > zero_tol) & (err < 1e-3 * np.abs(omega))
-        big = np.abs(amp) > 0.1 * np.max(np.abs(amp[keep]), initial=0)
-        if np.any(growing & big):
-            _warn(f"{int(np.sum(growing & big))} strong growing mode(s) were "
-                  "discarded; the signal may be non-stationary or dt wrong. "
-                  "Use allow_growing=True to see them.")
+        _warn_growing(omega[keep], amp[keep], err[keep], zero_tol)
         # undamped modes (an offset, a pure tone) may come out with a
         # growth rate at rounding level; they are not growing
         keep &= omega.imag <= zero_tol
@@ -1041,26 +1053,54 @@ def harminv(signal: ArrayLike, dt: float, *, omega_min: float | None = None,
                                "tol": tol, "dt": dt, **diagnostics})
 
 
-def _check_result(omega, amp, err, real, dt, N):
-    """Warn about strong modes that point to a problem with the data."""
+def _relative_magnitude(amp):
+    """``abs(amp)`` relative to the strongest mode; the largest over the channels."""
+    mag = np.abs(amp).reshape(len(amp), -1)
+    top = mag.max(axis=0, initial=0.0)
+    return np.max(mag / np.where(top > 0, top, 1.0), axis=1, initial=0.0)
+
+
+def _growing(omega, err, zero_tol):
+    # spurious growing poles are common but have large error estimates
+    return (omega.imag > zero_tol) & (err < 1e-3 * np.abs(omega))
+
+
+def _warn_growing(omega, amp, err, zero_tol, stacklevel=4,
+                  hint="the signal may be non-stationary or dt wrong"):
+    """Warn about strong growing modes that are about to be discarded.
+
+    ``amp`` has shape ``(K,)`` or ``(K, n_channels)``.
+    """
+    n = int(np.sum(_growing(omega, err, zero_tol) & (_relative_magnitude(amp) > 0.1)))
+    if n:
+        _warn(f"{n} strong growing mode(s) were discarded; {hint}. "
+              "Use allow_growing=True to see them.", stacklevel=stacklevel)
+
+
+def _check_result(omega, amp, err, real, dt, N, stacklevel=4):
+    """Warn about strong modes that point to a problem with the data.
+
+    ``amp`` has shape ``(K,)`` or ``(K, n_channels)``; a mode is strong if it
+    is strong in any channel.
+    """
     if not omega.size:
         return
-    mag = np.abs(amp)
+    mag = _relative_magnitude(amp)
     # strong, well-determined lines (a missing error estimate counts as
     # small); noise near the band edge can give strong modes with relative
     # errors of 1e-3, genuine lines have far smaller ones
-    strong = (mag > 0.1 * mag.max()) & ~(err > 1e-4 * np.abs(omega))
+    strong = (mag > 0.1) & ~(err > 1e-4 * np.abs(omega))
     nyq = np.pi / dt
     if np.any(strong & (np.abs(omega.real) > 0.95 * nyq)):
         _warn("strong lines within 5 % of the Nyquist frequency pi/dt; they "
               "may be aliased. Sample faster or low-pass filter before sampling.",
-              stacklevel=4)
+              stacklevel=stacklevel)
     if real:
         resolution = 2 * np.pi / (N * dt)
         offset = ((omega.real == 0) & (-2 * omega.imag < resolution)
-                  & (mag > 0.1 * mag.max()))
+                  & (mag > 0.1))
         if np.any(offset):
             _warn("the signal contains an offset or a slow trend, fitted as a "
                   "non-oscillating mode; remove it with remove_mean(), or with "
                   "highpass(), which unlike detrend() does not bias decaying "
-                  "signals.", stacklevel=4)
+                  "signals.", stacklevel=stacklevel)

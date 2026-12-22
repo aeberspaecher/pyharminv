@@ -231,6 +231,9 @@ default):
 
    result = harminv(detrend(x), dt)
 
+Both :func:`~pyharminv.detrend` and :func:`~pyharminv.remove_mean` work along
+the first axis, the time axis of signals of shape ``(N, n_channels)``.
+
 A polynomial fit also absorbs part of lines whose period is comparable to
 the record length, so keep the order low. What is left of the drift appears
 as a weak mode very close to zero frequency, which
@@ -267,6 +270,8 @@ wide as the spacing of the lines allows. Amplitudes refer to the returned
 attenuated, not removed; after ``correct`` they carry large, meaningless
 amplitudes, so select the pass band by frequency. The high-pass and
 two-sided band-pass filters remove constants and linear trends exactly.
+Several channels, shape ``(N, n_channels)``, are filtered together, and
+``correct`` treats the amplitudes of all channels.
 For complex signals, ``bandpass(..., one_sided=True)`` passes only the given
 band and not its mirror image at negative frequencies.
 
@@ -324,8 +329,10 @@ outputs and inputs, shape ``(N, n_out, n_in)``)::
     r_era = era(h, dt, order=12)          # h.shape == (N, n_out, n_in)
 
 On the same data their accuracy is close to that of :func:`~pyharminv.harminv`
-(ERA somewhat lower); unlike ``harminv`` they solve one global problem, so
-they suit records of up to a few thousand samples.
+(for close lines in long, finely sampled records give ``era`` more
+``block_rows``); unlike ``harminv`` they solve one global problem, so
+they suit records of up to a few thousand samples. ``esprit`` needs a ``tol``
+above the noise plateau or an ``order``, and warns if ``tol`` is far too small.
 
 Frequency response functions
 ----------------------------
@@ -346,7 +353,12 @@ corresponding impulse response, so the result compares directly with
 The default ``sign=-1`` is the engineering and NumPy convention
 ``H(w) = int h(t) exp(-1j w t) dt``; pass ``sign=+1`` for the physics
 convention. For a real impulse response (``real=True``, the default) give
-the FRF at non-negative frequencies; it is mirrored before the fit. As
+the FRF at non-negative frequencies; it is mirrored before the fit. A
+constant is fitted along with the poles (``info["direct"]``), so
+accelerances and resonances on a transparent background (Fano lines) are
+described correctly. If a warning says that growing modes were discarded, a
+line may be too narrow for the frequency spacing and the noise; look at it with
+``allow_growing=True``. As
 with ``tol`` in ``harminv``, set ``tol`` to the relative noise level
 (rms noise over the largest ``abs(H)``). An FRF computed by an FFT of
 sampled data is periodic in frequency; fit it well below the Nyquist
@@ -384,7 +396,8 @@ function records of universal files, dataset 58
 (:func:`~pyharminv.io.read_uff58`, :func:`~pyharminv.io.write_uff58`), the
 exchange format of modal testing software, with node and direction
 labels. :func:`~pyharminv.io.read_signal` picks the reader by extension
-and also reads ``.npy`` files and text tables::
+and also reads ``.npy`` files and text tables (also with decimal commas, if
+semicolons, tabs or spaces separate the columns)::
 
     from pyharminv.io import read_signal, read_uff58
 
@@ -404,7 +417,9 @@ phase, error), as a table, CSV or JSON:
 
 ``--method`` is ``harminv`` (default for time data), ``esprit``, ``ssi`` or
 ``frf`` (default for universal files with FRF records); ``--min-magnitude``,
-``--max-error`` (Hz) and ``--max-damping`` filter the modes. Files that fail
+``--max-error`` (Hz) and ``--max-damping`` filter the modes. With several
+channels a mode is kept if it is strong enough in any of them; magnitude and
+phase are those of the first channel. Files that fail
 are reported on standard error and the others are still processed; the
 exit status is 1 then. ``python -m pyharminv`` works too.
 
@@ -429,7 +444,7 @@ theory is explained in :doc:`theory_ssi`.
 
    from pyharminv import remove_mean, ssi_cov, ssi_data, ssi_stabilization
 
-   y = remove_mean(y, axis=0)          # shape (n_samples, n_channels)
+   y = remove_mean(y)                  # shape (n_samples, n_channels)
    r = ssi_cov(y, dt, order=16, block_rows=40)
    modes = r.select(max_rel_error=0.01, max_damping=0.2)
    print(modes)
@@ -522,7 +537,8 @@ modes form vertical lines of stable poles.
 :meth:`Stabilization.modes <pyharminv.Stabilization.modes>` reads the
 diagram automatically, as operational modal analysis software does for
 monitoring: it clusters the stable poles by natural frequency and MAC and
-keeps the clusters that appear in at least half of the orders, returning
+keeps the clusters that appear in at least half of the orders. Two poles of
+the same order count as different modes, however close they are. It returns
 one representative pole per cluster:
 
 .. code-block:: python

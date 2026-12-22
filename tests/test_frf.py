@@ -110,3 +110,41 @@ def test_frf_warnings_and_errors():
         frf_modes(frf(W)[:10], W)
     with pytest.raises(ValueError):
         frf_modes(np.stack([frf(W)] * 2, 1), W, ref_channel=2)
+
+
+def test_frf_with_a_direct_term():
+    # accelerance: (1j w)^2 times the receptance, constant for w -> infinity
+    wn, zeta, r2 = np.array([2.0, 5.0]), 0.01, np.array([1.0, 0.7])
+    w = np.linspace(0.5, 8, 600)
+    H = sum(-(w**2) * a / (n * n - w * w + 2j * zeta * n * w)
+            for a, n in zip(r2, wn, strict=True))
+    r = frf_modes(H, w)
+    wd = wn * np.sqrt(1 - zeta**2)
+    np.testing.assert_allclose(r.omega, wd - 1j * zeta * wn, atol=1e-9)
+    np.testing.assert_allclose(np.abs(r.amplitude), r2 * wn**2 / wd, rtol=1e-8)
+    np.testing.assert_allclose(r.info["direct"], [r2.sum()], rtol=1e-8)
+    # a Fano line: a resonance on a transparent background
+    H = (0.8 + 0.6j) - 0.02j / (w - (5 - 0.02j))
+    r = frf_modes(H, w, sign=1, real=False)
+    np.testing.assert_allclose(r.omega, [5 - 0.02j], atol=1e-10)
+    np.testing.assert_allclose(r.amplitude, [-0.02], atol=1e-10)
+    np.testing.assert_allclose(r.info["direct"], [0.8 + 0.6j], atol=1e-10)
+
+
+def test_frf_warns_when_the_amplitudes_are_unreliable():
+    # a stiffness-like FRF grows with frequency; poles and a constant cannot follow
+    with pytest.warns(HarmInvWarning, match="amplitudes are not"):
+        frf_modes(frf(W) / np.abs(frf(W)).max() + 1j * W, W, tol=1e-10)
+
+
+def test_frf_warns_about_discarded_growing_lines():
+    om = np.array([1.5012 + 1e-4j])
+    one = np.array([1.0])
+    H = frf(W, one, om)
+    with pytest.warns(HarmInvWarning, match="growing"):
+        r = frf_modes(H, W)
+    assert not len(r)
+    np.testing.assert_allclose(frf_modes(H, W, allow_growing=True).omega, om, atol=1e-10)
+    # an undamped line is not growing
+    r = frf_modes(frf(W, one, om.real), W)
+    np.testing.assert_allclose(r.omega, om.real, atol=1e-9)

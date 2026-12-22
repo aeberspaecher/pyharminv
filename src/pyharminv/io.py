@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -282,6 +283,25 @@ def write_uff58(path: str | os.PathLike, records: list[UFF58Record], *,
         fh.write("\n".join(out) + "\n")
 
 
+_DECIMAL_COMMA = re.compile(r"[+-]?\d+,\d+([eE][+-]?\d+)?")
+
+
+def _parse_table(rows: list[str]) -> np.ndarray:
+    """Numbers of a text table; commas separate columns or are decimal commas.
+
+    Commas are decimal commas if the columns are separated by something else
+    (semicolon, tab, space) and every comma sits inside a number.
+    """
+    split = [ln.replace(";", " ").split() for ln in rows]
+    decimal = all(len(tokens) > 1 or "," not in tokens[0]
+                  for tokens in split if tokens) and all(
+        _DECIMAL_COMMA.fullmatch(v) for tokens in split for v in tokens if "," in v)
+    if decimal:
+        return np.array([[float(v.replace(",", ".")) for v in tokens] for tokens in split])
+    return np.array([[float(v) for v in ln.replace(";", " ").replace(",", " ").split()]
+                     for ln in rows])
+
+
 def read_signal(path: str | os.PathLike, *, dt: float | None = None,
                 columns: list[int] | None = None) -> tuple[np.ndarray, float]:
     """Read samples and sampling interval from a file, by its extension.
@@ -291,8 +311,9 @@ def read_signal(path: str | os.PathLike, *, dt: float | None = None,
       :func:`read_uff58`, one column each; all must share the abscissa.
     * ``.npy``: an array; ``dt`` is required.
     * anything else: a text table (comma, semicolon, tab or space
-      separated, ``#`` comments). Without ``dt`` the first column is the
-      time and must be evenly spaced.
+      separated, ``#`` comments). Decimal commas are recognised if the
+      columns are separated by something else, as in ``0,01;1,5``. Without
+      ``dt`` the first column is the time and must be evenly spaced.
 
     ``columns`` selects data columns (after the time column, if any).
     Returns ``(data, dt)`` with data of shape ``(N,)`` or ``(N, n_channels)``.
@@ -316,13 +337,12 @@ def read_signal(path: str | os.PathLike, *, dt: float | None = None,
         if dt is None:
             raise ValueError("give dt for .npy files")
     else:
-        text = p.read_text(encoding="utf-8", errors="replace").replace(";", " ")
-        text = text.replace(",", " ").replace("\t", " ")
+        text = p.read_text(encoding="utf-8-sig", errors="replace")
         rows = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
         try:
-            table = np.array([[float(v) for v in ln.split()] for ln in rows])
+            table = _parse_table(rows)
         except ValueError:                              # a header line
-            table = np.array([[float(v) for v in ln.split()] for ln in rows[1:]])
+            table = _parse_table(rows[1:])
         if table.ndim != 2 or table.size == 0:
             raise ValueError(f"cannot read a numeric table from {p}")
         if dt is None:

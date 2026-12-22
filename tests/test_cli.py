@@ -83,3 +83,39 @@ def test_module_entry_point():
     out = subprocess.run([sys.executable, "-m", "pyharminv", "--version"],
                          capture_output=True, text=True, check=True)
     assert out.stdout.startswith("pyharminv ")
+
+
+def test_mode_with_a_node_at_the_first_sensor(files, capsys):
+    t = np.arange(4000) / 4000
+    rng = np.random.default_rng(0)
+    a = np.exp(-5 * t) * np.cos(2 * np.pi * 200 * t)
+    b = np.exp(-8 * t) * np.cos(2 * np.pi * 350 * t)
+    y = np.column_stack([a, 0.5 * a + b]) + 1e-3 * rng.standard_normal((4000, 2))
+    np.savetxt(files / "node.csv", np.column_stack([t, y]), delimiter=",")
+    assert main([str(files / "node.csv"), "--tol", "1e-2", "--min-magnitude", "0.05",
+                 "--format", "json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    np.testing.assert_allclose([r["frequency_Hz"] for r in rows], [200, 350], rtol=1e-4)
+
+
+def test_frfs_with_different_axes(files, capsys):
+    f = np.arange(1, 301) * 1.0
+
+    def H(f):
+        return 1 / (50**2 - f**2 + 1j * f)
+
+    p = files / "axes.uff"
+    write_uff58(p, [UFF58Record(H(f), f, 4), UFF58Record(H(2 * f), 2 * f, 4)])
+    assert main([str(p)]) == 1
+    assert "different frequency axes" in capsys.readouterr().err
+    assert main([str(p), "--columns", "1", "--format", "json", "--refine"]) == 0
+    out = capsys.readouterr()
+    rows = json.loads(out.out)
+    np.testing.assert_allclose([r["frequency_Hz"] for r in rows], [50], rtol=1e-3)
+    assert "--refine does not apply" in out.err
+
+
+def test_brackets_in_a_file_name(files, capsys):
+    (files / "tap_0.wav").rename(files / "tap[0].wav")
+    assert main([str(files / "tap[0].wav"), "--tol", "1e-2"]) == 0
+    assert "tap[0].wav" in capsys.readouterr().out

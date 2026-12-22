@@ -73,7 +73,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy.linalg import qr, svd
 
-from .core import HarmInvResult, _band, _check_finite
+from .core import HarmInvResult, _band, _check_finite, _select_info
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -148,7 +148,7 @@ class SSIResult(HarmInvResult):
     def __getitem__(self, idx: Any) -> SSIResult:
         idx = np.atleast_1d(np.arange(len(self))[idx])
         return SSIResult(self.omega[idx], self.amplitude[idx],
-                         self.error[idx], self.real, self.t0, dict(self.info),
+                         self.error[idx], self.real, self.t0, _select_info(self.info, idx),
                          mode_shape=self.mode_shape[idx],
                          residue=self.residue[idx], order=self.order)
 
@@ -220,6 +220,40 @@ class SSIResult(HarmInvResult):
         """
         b: Any = self.mode_shape if other is None else getattr(other, "mode_shape", other)
         return mac(self.mode_shape, b)
+
+    def to_dict(self) -> dict[str, Any]:
+        """JSON-serialisable representation, see :meth:`HarmInvResult.to_dict`.
+
+        Mode shapes, residues, the order and the reference channel are
+        included, the rest of ``info`` is not.
+        """
+        d = super().to_dict()
+        d["format"] = "pyharminv.SSIResult"
+        for name in ("mode_shape", "residue"):
+            a = getattr(self, name)
+            d[f"{name}_real"], d[f"{name}_imag"] = a.real.tolist(), a.imag.tolist()
+        d["n_channels"] = int(self.n_channels)
+        d["order"] = int(self.order)
+        d["ref_channel"] = int(self.info.get("ref_channel", 0))
+        return d
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> SSIResult:
+        """Rebuild a result written by :meth:`to_dict`."""
+        if "mode_shape_real" not in data:
+            raise ValueError("the data hold no mode shapes; they were not written by "
+                             "SSIResult.to_dict (read them with HarmInvResult.from_dict)")
+        base = HarmInvResult.from_dict(data)
+        K, C = len(base), int(data["n_channels"])
+
+        def arr(name, shape):
+            return (np.array(data[f"{name}_real"], float)
+                    + 1j * np.array(data[f"{name}_imag"], float)).reshape(shape)
+
+        return cls(base.omega, base.amplitude, base.error, base.real, base.t0,
+                   {"ref_channel": int(data["ref_channel"])},
+                   mode_shape=arr("mode_shape", (K, C)),
+                   residue=arr("residue", (K, C, C)), order=int(data["order"]))
 
     def __repr__(self):
         lines = [f"SSIResult with {len(self)} modes, order {self.order}, "
@@ -656,7 +690,10 @@ class Stabilization:
         left out for one channel), as in Magalhães, Cunha and Caetano (2009)
         and Reynders, Houbrechts and De Roeck (2012). A cluster is a
         physical mode if it holds poles from at least ``min_fraction`` of
-        the model orders; noise poles scatter and form small clusters.
+        the model orders. Poles of the same order are different modes, so
+        they are given the distance 1 in addition: this keeps close modes
+        apart that are both present at most orders, even with one channel.
+        Noise poles scatter and form small clusters.
 
         Coloured excitation or a harmonic in the input can also give stable
         poles, which no automatic rule can tell from a structural mode;
@@ -705,6 +742,8 @@ class Stabilization:
         d = np.abs(wn[:, None] - wn[None, :]) / np.maximum(wn[:, None], wn[None, :])
         if shapes.shape[1] > 1:
             d = d + 1 - mac(shapes)
+        # two poles of one order are two modes, however close they are
+        d = d + (order_of[:, None] == order_of[None, :])
         np.fill_diagonal(d, 0.0)
         d = 0.5 * (d + d.T)
         labels = fcluster(linkage(squareform(d, checks=False), "average"),
@@ -734,13 +773,7 @@ class Stabilization:
         out.info.update(cluster_size=np.array(size), frequency_std=np.array(f_std),
                         damping_std=np.array(z_std),
                         cluster_order=np.array([self.orders[k] for k, _ in picks]))
-        srt = np.argsort(out.omega.real)
-        info = dict(out.info)
-        for key in ("cluster_size", "frequency_std", "damping_std", "cluster_order"):
-            info[key] = info[key][srt]
-        out = out[srt]
-        out.info = info
-        return out
+        return out[np.argsort(out.omega.real)]
 
     def plot(self, ax: Axes | None = None, *,
              frequency_unit: Literal["angular", "Hz"] = "angular",
@@ -787,7 +820,8 @@ def ssi_stabilization(y: ArrayLike, dt: float, orders: Iterable[int], *,
                       block_rows: int | None = None, freq_tol: float = 0.01,
                       damping_tol: float = 0.05, mac_tol: float = 0.98,
                       ref_channel: int = 0, omega_min: float | None = None,
-                      omega_max: float | None = None) -> Stabilization:
+                      omega_max: float | None = None, f_min: float | None = None,
+                      f_max: float | None = None) -> Stabilization:
     """Identify the modes for a range of model orders.
 
     All orders share one SVD, so the whole diagram costs little more than a
@@ -795,7 +829,7 @@ def ssi_stabilization(y: ArrayLike, dt: float, orders: Iterable[int], *,
 
     Parameters
     ----------
-    y, dt, method, block_rows, ref_channel, omega_min, omega_max
+    y, dt, method, block_rows, ref_channel, omega_min, omega_max, f_min, f_max
         As in :func:`ssi`. ``block_rows`` defaults to enough rows for the
         largest order.
     orders : iterable of int
@@ -811,6 +845,7 @@ def ssi_stabilization(y: ArrayLike, dt: float, orders: Iterable[int], *,
     -------
     Stabilization
     """
+    omega_min, omega_max = _band(omega_min, omega_max, f_min, f_max)
     orders = sorted(int(n) for n in orders)
     real_ = _realization(y, method, block_rows, max(orders))
     if orders[-1] > real_.max_order or orders[0] < 1:

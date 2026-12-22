@@ -30,9 +30,12 @@ from .core import (
     _check_result,
     _fdm_tiling,
     _fit_amplitudes,
+    _growing,
     _match_error,
     _remove_duplicates,
+    _select_info,
     _warn,
+    _warn_growing,
 )
 from .fdm import _FDMGrid
 
@@ -112,7 +115,7 @@ class MultiHarmInvResult(HarmInvResult):
     def __getitem__(self, idx: Any) -> MultiHarmInvResult:
         idx = np.atleast_1d(np.arange(len(self))[idx])
         return MultiHarmInvResult(self.omega[idx], self.amplitude[idx], self.error[idx],
-                                  self.real, self.t0, dict(self.info),
+                                  self.real, self.t0, _select_info(self.info, idx),
                                   amplitudes=self.amplitudes[idx],
                                   ref_channel=self.ref_channel)
 
@@ -394,16 +397,17 @@ def _harminv_multichannel(signal: np.ndarray, dt: float, *, omega_min, omega_max
 
     return _finalize(omega, err, chans, dt, real=real, lo=lo, hi=hi,
                      allow_growing=allow_growing, min_magnitude=min_magnitude, t0=t0,
-                     ref_channel=ref_channel,
+                     ref_channel=ref_channel, stacklevel=6,
                      info={"method": method, "windows": windows, "tol": tol, "dt": dt,
                            "n_channels": n_ch, **diagnostics})
 
 
 def _finalize(omega, err, chans, dt, *, real, lo, hi, allow_growing, min_magnitude, t0,
-              ref_channel, info):
+              ref_channel, info, stacklevel=5):
     """Candidate poles to a result: band, mirror images, amplitudes, selection.
 
-    ``chans`` has shape ``(n_channels, N)``.
+    ``chans`` has shape ``(n_channels, N)``; ``stacklevel`` is that of the
+    warnings.
     """
     n_ch, N = chans.shape
     nyq = np.pi / dt
@@ -411,19 +415,22 @@ def _finalize(omega, err, chans, dt, *, real, lo, hi, allow_growing, min_magnitu
     if real:
         omega = np.where(np.abs(omega.real) < zero_tol, 1j * omega.imag, omega)
         lo = max(lo, 0.0)
+
+    def amplitudes(w):
+        selfmirror = (w.real == 0) if real else np.zeros(len(w), bool)
+        return np.column_stack([_fit_amplitudes(c, dt, w, real, selfmirror) for c in chans])
+
     keep = (omega.real >= lo) & (omega.real <= hi)
     if not allow_growing:
+        if np.any(_growing(omega[keep], err[keep], zero_tol)):
+            _warn_growing(omega[keep], amplitudes(omega[keep]), err[keep], zero_tol,
+                          stacklevel=stacklevel)
         keep &= omega.imag <= zero_tol
         tone = (omega.imag > 0) & (np.abs(omega.real) >= zero_tol)
         omega = np.where(tone, omega.real + 0j, omega)
     omega, err = omega[keep], err[keep]
 
-    selfmirror = (omega.real == 0) if real else np.zeros(len(omega), bool)
-    if omega.size:
-        amps = np.column_stack([_fit_amplitudes(c, dt, omega, real, selfmirror)
-                                for c in chans])
-    else:
-        amps = np.zeros((0, n_ch), complex)
+    amps = amplitudes(omega) if omega.size else np.zeros((0, n_ch), complex)
 
     # a mode is kept if it is significant in at least one channel
     peak = np.max(np.abs(chans), axis=1)
@@ -434,7 +441,7 @@ def _finalize(omega, err, chans, dt, *, real, lo, hi, allow_growing, min_magnitu
         keep = np.max(np.abs(amps), axis=1, initial=0.0) >= min_magnitude
     omega, err, amps = omega[keep], err[keep], amps[keep]
     if omega.size:
-        _check_result(omega, amps[:, ref_channel], err, real, dt, N)
+        _check_result(omega, amps, err, real, dt, N, stacklevel=stacklevel)
 
     order = np.argsort(omega.real)
     return MultiHarmInvResult(omega=omega[order], amplitude=amps[order, ref_channel],

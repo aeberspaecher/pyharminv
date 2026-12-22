@@ -33,8 +33,8 @@ def amplitudes_at_zero(result):
 def test_remove_mean():
     rng = np.random.default_rng(1)
     x = rng.standard_normal((3, 50)) + 1j * rng.standard_normal((3, 50)) + 2.0
-    np.testing.assert_allclose(remove_mean(x).mean(axis=-1), 0, atol=1e-14)
-    np.testing.assert_allclose(remove_mean(x, axis=0).mean(axis=0), 0, atol=1e-14)
+    np.testing.assert_allclose(remove_mean(x, axis=-1).mean(axis=-1), 0, atol=1e-14)
+    np.testing.assert_allclose(remove_mean(x).mean(axis=0), 0, atol=1e-14)
 
 
 @pytest.mark.parametrize("order", [0, 1, 2, 5])
@@ -49,7 +49,8 @@ def test_detrend_removes_polynomials(order):
 def test_detrend_axis():
     s = np.arange(100.0)
     x = np.stack([1 + 2 * s, 3 - s, np.sin(s)])
-    y = detrend(x.T, axis=0).T
+    y = detrend(x.T).T
+    np.testing.assert_allclose(detrend(x, axis=-1), y)
     np.testing.assert_allclose(y[:2], 0, atol=1e-10)
     np.testing.assert_allclose(y[2], detrend(np.sin(s)))
 
@@ -165,3 +166,32 @@ def test_errors():
         highpass(DT, 0.05).apply(real_signal())  # too short for the filter
     with pytest.raises(ValueError):
         detrend(np.ones(3), order=3)
+
+
+def test_filter_and_correct_several_channels():
+    t = DT * np.arange(800)
+    omega = np.array([1.0 - 0.01j, 2.0 - 0.02j])
+    shapes = np.array([[1.0, 0.5, -0.2], [0.8, -1.0, 0.4]])
+    y = np.column_stack([synthetic_signal(t, omega, s, real=True) for s in shapes.T])
+    lp = lowpass(DT, 2.0, transition=1.0)          # the second line is on the filter edge
+    z, t0 = lp.apply(y)
+    np.testing.assert_allclose(z[:, 1], lp.apply(y[:, 1])[0], atol=1e-13)
+    r = harminv(z, DT, t0=t0)
+    assert np.abs(r.amplitudes[1, 0]) < 0.6 * shapes[1, 0]
+    c = lp.correct(r)
+    expected = shapes * np.exp(-1j * omega * t0)[:, None]
+    np.testing.assert_allclose(c.amplitudes, expected, atol=1e-7)
+    np.testing.assert_allclose(c.amplitude, c.amplitudes[:, 0])
+    with pytest.raises(ValueError, match="shape"):
+        lp.apply(y[None])
+
+
+def test_correct_scales_the_error_bars():
+    t = DT * np.arange(800)
+    x = synthetic_signal(t, [1 - 0.01j, 2 - 0.02j], [1, 1], real=True, noise=0.01, rng=0)
+    lp = lowpass(DT, 2.0, transition=1.0)
+    y, t0 = lp.apply(x)
+    r = harminv(y, DT, tol=1e-2, t0=t0).select(min_magnitude=0.1).refine(y, DT)
+    c = lp.correct(r)
+    for key in ("amplitude_std", "magnitude_std"):
+        np.testing.assert_allclose(c.info[key] / c.magnitude, r.info[key] / r.magnitude)

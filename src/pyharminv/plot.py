@@ -15,6 +15,9 @@ Four pictures explain almost every harmonic inversion result:
 :func:`mode_shape_plot` draws the mode shapes. Every function draws into
 ``ax`` (default: the current axes), returns the axes and passes extra
 keyword arguments to the main matplotlib call, so the style can be changed.
+For a result with several channels, pass the signal of shape
+``(N, n_channels)``: spectrum and residual show the reference channel, the
+singular values those of all channels together.
 """
 
 from __future__ import annotations
@@ -69,6 +72,17 @@ def _dt(result, dt):
     return float(dt)
 
 
+def _channel(result, signal):
+    """The samples ``result`` refers to: the reference channel of several."""
+    c = np.asarray(signal)
+    if c.ndim == 1:
+        return c
+    n = getattr(result, "n_channels", 1)
+    if c.ndim != 2 or c.shape[1] != n:
+        raise ValueError(f"signal must have shape (N,) or (N, {n}) for this result")
+    return c[:, getattr(result, "ref_channel", 0)]
+
+
 def _confident(result, max_rel_error):
     with np.errstate(divide="ignore", invalid="ignore"):
         rel = result.error / np.abs(result.omega)
@@ -108,7 +122,7 @@ def spectrum_plot(result: HarmInvResult, signal: ArrayLike, dt: float | None = N
     ax = _axes(ax)
     dt = _dt(result, dt)
     scale = _unit_scale(frequency_unit)
-    c = np.asarray(signal)
+    c = _channel(result, signal)
     n_fft = int(pad) * len(c)
     # sum_n c_n exp(+i omega t_n) = n_fft * ifft at omega = 2 pi k / (n_fft dt)
     S = dt * n_fft * np.fft.ifft(c, n_fft)
@@ -249,7 +263,11 @@ def singular_value_plot(signal: ArrayLike, tol: float | None = None, *,
     L = min(N // 3, 300) if order is None else int(order)
     if not 1 <= L < N:
         raise ValueError("order must be between 1 and len(signal) - 1")
-    s = svdvals(hankel(c[:N - L], c[N - L - 1:]))
+    # several channels: stacked with equal weight, as in the fit
+    chans = c.reshape(N, -1).T
+    rms = np.sqrt(np.mean(np.abs(chans) ** 2, axis=1, keepdims=True))
+    chans = chans / np.where(rms > 0, rms, 1.0)
+    s = svdvals(np.vstack([hankel(x[:N - L], x[N - L - 1:]) for x in chans]))
     s = s / s[0]
     kwargs.setdefault("color", _FIT)
     kwargs.setdefault("marker", "o")
@@ -293,7 +311,7 @@ def residual_plot(result: HarmInvResult, signal: ArrayLike, dt: float | None = N
     """
     ax = _axes(ax)
     dt = _dt(result, dt)
-    c = np.asarray(signal)
+    c = _channel(result, signal)
     t = result.t0 + dt * np.arange(len(c))
     r = c - result.reconstruct(t)
     kwargs.setdefault("lw", 0.8)

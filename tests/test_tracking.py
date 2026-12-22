@@ -1,7 +1,10 @@
+from itertools import permutations
+
 import numpy as np
 import pytest
 
 from pyharminv import HarmInvResult, ModeTracks, datasets, harminv, track_modes
+from pyharminv.tracking import _link
 
 
 def chirp_and_line(seed=0):
@@ -100,3 +103,24 @@ def test_plot():
     with pytest.raises(ValueError):
         tr.plot("phase")
     plt.close("all")
+
+
+def test_links_are_optimal():
+    rng = np.random.default_rng(0)
+    for _ in range(300):
+        n, m = (int(v) for v in rng.integers(2, 5, 2))
+        a, b = rng.uniform(0, 3, n) + 0j, rng.uniform(0, 3, m) + 0j
+        cost = np.abs(a[:, None] - b[None, :])
+
+        def score(pairs, cost=cost):        # most links first, then the smallest sum
+            c = [cost[r, k] for r, k in pairs if cost[r, k] <= 0.6]
+            return len(c), -round(sum(c), 9)
+
+        if n <= m:
+            every = [list(enumerate(p)) for p in permutations(range(m), n)]
+        else:
+            every = [[(r, k) for k, r in enumerate(p)] for p in permutations(range(n), m)]
+        links = _link(a, b, 0.6)
+        assert score([(r, k) for k, r in links.items()]) == max(map(score, every))
+    assert _link(np.array([1.0 + 0j]), np.array([1.0 + 0j]), 0.1) == {0: 0}
+    assert _link(np.array([1.0 + 0j]), np.array([5.0 + 0j]), 0.1) == {}

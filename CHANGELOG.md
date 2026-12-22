@@ -1,6 +1,53 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## Unreleased
+
+Changed defaults and results:
+
+* `remove_mean` and `detrend` work along the first axis by default, the time
+  axis of `(N, n_channels)` signals everywhere else in the package. They used
+  the last axis, which mixed the channels. One-dimensional signals are not
+  affected; pass `axis=-1` for arrays of shape `(n_channels, N)`.
+* `era` uses all samples for the poles, not only the first
+  `2 * block_rows`; `block_rows` now sets the block rows only.
+* `magnitude_std` in `HarmInvResult.table` is the standard deviation of
+  `abs(amplitude)`. It was that of the complex amplitude, about 1.4 times
+  larger, which stays available as `info["amplitude_std"]`.
+* `Stabilization.modes` no longer merges two close modes that are both
+  present at the same model orders, which happened with one channel.
+
+Fixed:
+
+* `frf_modes` fits a constant along with the poles (`info["direct"]`).
+  Without it the amplitudes were wrong for accelerances and for resonances on
+  a background (Fano lines). It warns if poles and constant do not describe
+  the FRF and if strong growing modes were discarded, and is about twice as
+  fast.
+* `esprit` failed with a `LinAlgError` on noisy data with the default `tol`;
+  it now limits the rank and warns that `tol` is below the noise level.
+* Error bars and cluster statistics in `info` follow a selection of modes;
+  after `refine().select()` the table showed those of other modes.
+* `FIRFilter.correct` corrects all channels and the amplitude error bars, and
+  `FIRFilter.apply` accepts `(N, n_channels)` signals.
+* `harminv` with several channels, `esprit` and `era` warn about discarded
+  growing modes and look for offsets in every channel.
+* `track_modes` links dense modes optimally; the penalty for forbidden links
+  used to swamp the distances.
+* `SSIResult.to_dict` and `from_dict` keep mode shapes, residues, order and
+  reference channel.
+* `read_signal` understands decimal commas (`0,01;1,5`).
+* Command line: FRFs with different frequency axes are rejected instead of
+  mixed, `--min-magnitude` looks at all channels, `--refine` says when it does
+  not apply, and file names may contain brackets.
+* `overview`, `spectrum_plot`, `residual_plot` and `singular_value_plot`
+  accept the signal of a multichannel result.
+* `ssi_stabilization` accepts `f_min` and `f_max`.
+* Documentation of the default `max_abs` of `HarmInvResult.zeros` and the
+  type hint of `padeapprox(residues=...)`.
+
+## 1.0.0 (2026-12-15)
+
+First Python 3 release, a rewrite of the earlier Python 2 `pyharminv`.
 
 * Several channels: `harminv` accepts an array of shape `(N, n_channels)`
   and fits all channels with common poles (stacked filter-diagonalization
@@ -27,7 +74,6 @@
 * `Stabilization.modes` picks the modes from a stabilization diagram
   automatically (hierarchical clustering of the stable poles by frequency
   and MAC), and `Stabilization.plot(modes=...)` marks them.
-
 * `HarmInvResult.damping_ratio` and `natural_frequency` (previously only on
   `SSIResult`).
 * `HarmInvResult.table`, `to_dataframe` and `to_dict`/`from_dict`, with
@@ -60,11 +106,6 @@
 * Fixed: undamped modes (a pure tone, an offset) whose growth rate came out
   at rounding level were discarded as growing, so `harminv` returned no
   modes for a pure cosine and biased amplitudes for a signal with an offset.
-
-## 1.0.0 (unreleased)
-
-First Python 3 release, a rewrite of the earlier Python 2 `pyharminv`.
-
 * `harminv` with two solvers: filter diagonalization (default) for long
   signals with many lines, and Padé approximants for short signals.
 * Least-squares Padé (matrix pencil) as the default Padé variant; the
