@@ -149,3 +149,23 @@ def test_undamped_tone_and_offset_are_kept(method):
     with pytest.warns(HarmInvWarning, match="offset"):
         r = harminv(clean_signal() + 0.5, DT, method=method)
     np.testing.assert_allclose(r.select(omega_min=1).amplitude, AMP, atol=1e-8)
+
+
+def test_error_bars_follow_a_selection():
+    x = synthetic_signal(T, OMEGA, AMP, real=True, noise=0.01, rng=0)
+    fit = harminv(x, DT, tol=0.01).select(min_magnitude=0.3).refine(x, DT)
+    full, sub = fit.table(), fit.select(omega_min=5).table()
+    assert len(fit) == 2
+    for key, column in sub.items():
+        np.testing.assert_array_equal(column, full[key][1:], err_msg=key)
+    np.testing.assert_array_equal(fit[::-1].info["omega_std"], fit.info["omega_std"][::-1])
+
+
+def test_magnitude_std_matches_scatter():
+    start = harminv(clean_signal(), DT)
+    mags = []
+    for seed in range(200):
+        x = synthetic_signal(T, OMEGA, AMP, real=True, noise=0.02, rng=seed)
+        fit = start.refine(x, DT)
+        mags.append(fit.magnitude)
+    np.testing.assert_allclose(fit.table()["magnitude_std"], np.std(mags, axis=0), rtol=0.2)

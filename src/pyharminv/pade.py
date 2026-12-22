@@ -99,7 +99,7 @@ class PadeResult:
 
 
 def padeapprox(f: ArrayLike | Callable[[np.ndarray], np.ndarray], m: int, n: int, *,
-               tol: float = 1e-14, residues: Literal["analytic", "numeric"] = "analytic"
+               tol: float = 1e-14, residues: Literal["analytic", "finite-difference"] = "analytic"
               ) -> PadeResult:
     """Compute a robust type (m, n) Padé approximant.
 

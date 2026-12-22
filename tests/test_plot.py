@@ -102,3 +102,17 @@ def test_mode_shape_plot():
     np.testing.assert_allclose(lines[1].get_ydata(), [1.0, 0.0, -1.0], atol=1e-6)
     assert "complexity 0.00" in ax.get_legend().get_texts()[0].get_text()
     plt.close(fig)
+
+
+def test_overview_several_channels():
+    x = synthetic_signal(T, OMEGA, AMP, real=True)
+    y = np.column_stack([x, np.cos(5 * T) + x])
+    r = harminv(y, DT, ref_channel=1)
+    fig = overview(r, y)
+    residual = fig.axes[3].get_lines()[0].get_ydata()
+    np.testing.assert_allclose(residual, 0, atol=1e-6)
+    s = singular_value_plot(y, 1e-8, ax=plt.figure().gca()).get_lines()[0].get_ydata()
+    assert np.sum(s > 1e-8) == 6
+    with pytest.raises(ValueError, match="shape"):
+        residual_plot(r, y[:, :1])
+    plt.close("all")

@@ -120,3 +120,25 @@ def test_read_signal(tmp_path):
     write_uff58(tmp_path / "f.uff", [UFF58Record(x[:, 0] + 0j, t, 4)])
     with pytest.raises(ValueError, match="no time responses"):
         read_signal(tmp_path / "f.uff")
+
+
+@pytest.mark.parametrize("sep", [";", "\t", "  "])
+def test_decimal_comma(tmp_path, sep):
+    t = 0.01 * np.arange(200)
+    x = np.exp(-t) * np.cos(30 * t)
+    rows = [f"{a:.4f}{sep}{b:.6e}".replace(".", ",") for a, b in zip(t, x, strict=True)]
+    p = tmp_path / "de.csv"
+    for head in ([], [f"Zeit{sep}Weg"]):
+        p.write_text("\n".join(head + rows), encoding="utf-8-sig")
+        d, dt = read_signal(p)
+        assert dt == pytest.approx(0.01)
+        np.testing.assert_allclose(d, x, atol=1e-6)
+        assert read_signal(p, dt=0.01)[0].shape == (200, 2)
+
+
+def test_commas_as_separators(tmp_path):
+    p = tmp_path / "a.csv"
+    for text in ("1,2,3\n4,5,6", "1, 2, 3\n4, 5, 6", "1.0,2.0,3.0\n4.0,5.0,6.0",
+                 "1 ,2 ,3\n4 ,5 ,6"):
+        p.write_text(text)
+        np.testing.assert_array_equal(read_signal(p, dt=1)[0], [[1, 2, 3], [4, 5, 6]])

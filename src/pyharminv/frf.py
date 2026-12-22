@@ -23,6 +23,12 @@ convention of physics and of :meth:`~pyharminv.HarmInvResult.spectrum`.
 A real ``h`` has ``H(-w) = conj(H(w))``: FRFs measured at positive
 frequencies only are mirrored to negative ones before the fit.
 
+A constant is fitted in addition to the poles. It describes a direct path
+from input to output (an instantaneous part ``c delta(t)`` of the impulse
+response): the mass line of an accelerance, or the background of a
+transmission spectrum with Fano lines. It also absorbs part of the modes
+outside the measured band.
+
 References
 ----------
 .. [1] Y. Nakatsukasa, O. Sète and L. N. Trefethen, "The AAA algorithm for
@@ -41,7 +47,15 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy.linalg import eig, lstsq, svd
 
-from .core import HarmInvResult, _band, _check_finite, _match_error, _unit_scale, _warn
+from .core import (
+    HarmInvResult,
+    _band,
+    _check_finite,
+    _match_error,
+    _unit_scale,
+    _warn,
+    _warn_growing,
+)
 from .multichannel import MultiHarmInvResult
 
 __all__ = ["AAAResult", "aaa", "frf_modes"]
@@ -173,7 +187,8 @@ def aaa(z: ArrayLike, F: ArrayLike, *, tol: float = 1e-13, max_degree: int = 100
         zj, fj = z[idx], Fs[idx]
         Cm = 1 / (z[mask][:, None] - zj[None, :])
         L = np.concatenate([(Fs[mask][:, c:c + 1] - fj[None, :, c]) * Cm for c in range(C)])
-        _, _, Vh = svd(L, full_matrices=False)
+        # only the right singular vectors are needed: the R factor has them too
+        _, _, Vh = svd(np.linalg.qr(L, mode="r"), full_matrices=False)
         w = Vh[-1].conj()
         R = Fs.copy()
         num = Cm @ (w[:, None] * fj)
@@ -190,10 +205,17 @@ def aaa(z: ArrayLike, F: ArrayLike, *, tol: float = 1e-13, max_degree: int = 100
 
 
 def _residues_lsq(w, H, poles):
-    """Residues of ``H(w) ~ sum_k r_k / (w - p_k)`` by linear least squares."""
-    A = 1 / (w[:, None] - poles[None, :])
-    coef, *_ = lstsq(A, H)
-    return coef
+    """Fit ``H(w) ~ c + sum_k r_k / (w - p_k)`` by linear least squares.
+
+    Returns the residues, the constants ``c`` (one per column of ``H``) and
+    the model at the samples.
+    """
+    A = np.hstack([1 / (w[:, None] - poles[None, :]), np.ones((len(w), 1))])
+    # columns of equal size: far poles give columns that are almost constant
+    norm = np.linalg.norm(A, axis=0)
+    coef, *_ = lstsq(A / norm, H)
+    coef = coef / norm[:, None]
+    return coef[:-1], coef[-1], A @ coef
 
 
 def frf_modes(frf: ArrayLike, freq: ArrayLike, *,
@@ -210,7 +232,8 @@ def frf_modes(frf: ArrayLike, freq: ArrayLike, *,
     response, so that the result is directly comparable with
     :func:`~pyharminv.harminv` of that impulse response. The residues are
     refitted by linear least squares with all poles fixed (out-of-band and
-    spurious poles included, which then act as residual terms).
+    spurious poles included, which then act as residual terms), together
+    with a constant for a direct path or background.
 
     Parameters
     ----------
@@ -251,7 +274,16 @@ def frf_modes(frf: ArrayLike, freq: ArrayLike, *,
         ``error`` is the distance of each pole to the closest pole of a
         second fit to every other sample. ``info`` holds the ``aaa`` result
         (in the frequency variable ``w / info["frequency_scale"]``) and the
-        relative ``rms_residual`` of the fit.
+        relative ``rms_residual`` of the fit, and ``direct``, the fitted
+        constant of each FRF (in the ``sign=-1`` convention for a real
+        response, where it is real).
+
+    Warns
+    -----
+    HarmInvWarning
+        If the AAA fit stops at ``max_degree``, if poles and constant do not
+        describe the FRF (the amplitudes are then unreliable), or if strong
+        growing modes were discarded.
     """
     if sign not in (-1, 1):
         raise ValueError("sign must be -1 or +1")
@@ -296,19 +328,30 @@ def frf_modes(frf: ArrayLike, freq: ArrayLike, *,
               f"{fit.errors[-1]:.2g} > tol={tol:g}; for noisy data set tol to the relative "
               "noise level")
     half = aaa(w_all[::2] / scale, H_all[::2], tol=tol, max_degree=max_degree).poles() * scale
-    resid = _residues_lsq(w_all, H_all, poles) if len(poles) else np.zeros((0, H.shape[1]))
-    model = (1 / (w_all[:, None] - poles[None, :])) @ resid if len(poles) else 0 * H_all
-    rms = np.sqrt(np.mean(np.abs(H_all - model) ** 2) / np.mean(np.abs(H_all) ** 2))
+    resid, direct, model = _residues_lsq(w_all, H_all, poles)
+    power = np.mean(np.abs(H_all) ** 2) or 1.0
+    rms = np.sqrt(np.mean(np.abs(H_all - model) ** 2) / power)
+    rms_aaa = np.sqrt(np.mean(np.abs(H_all - fit(w_all / scale)) ** 2) / power)
+    if rms > 0.01 and rms > 10 * rms_aaa:
+        _warn(f"poles and a constant leave a relative residual of {rms:.2g}, the rational "
+              f"fit only {rms_aaa:.2g}: the frequencies are reliable, the amplitudes are "
+              "not. The FRF may contain a term that grows with frequency.")
 
     omega = -poles
     d = 1j * resid                       # d_k = 1j r_k
     err = _match_error(poles, half)
     keep = (omega.real >= lo) & (omega.real <= hi)
-    if not allow_growing:
-        keep &= omega.imag <= 0
     if real:
         keep &= omega.real >= 0
         d = 2 * d
+    if not allow_growing:
+        # an undamped mode may come out with a growth rate at rounding level
+        zero_tol = 1e-10 * scale
+        _warn_growing(omega[keep], d[keep], err[keep], zero_tol,
+                      hint="noise can turn a line much narrower than the frequency "
+                           "spacing into a growing one")
+        keep &= omega.imag <= zero_tol
+        omega = np.where(omega.imag > 0, omega.real + 0j, omega)
     omega, d, err = omega[keep], d[keep], err[keep]
     if min_magnitude > 0:
         ok = np.max(np.abs(d), axis=1) >= min_magnitude
@@ -316,7 +359,8 @@ def frf_modes(frf: ArrayLike, freq: ArrayLike, *,
     srt = np.argsort(omega.real)
     omega, d, err = omega[srt], d[srt], err[srt]
     info = {"method": "aaa", "aaa": fit, "frequency_scale": scale,
-            "rms_residual": float(rms), "degree": fit.degree}
+            "rms_residual": float(rms), "direct": direct.real if real else direct,
+            "degree": fit.degree}
     res = MultiHarmInvResult(omega, d[:, ref_channel], err, real, 0.0, info,
                              amplitudes=d, ref_channel=ref_channel)
     if one_channel:

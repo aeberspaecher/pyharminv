@@ -138,10 +138,14 @@ def _link(tracks_last, omega, max_jump):
     if len(tracks_last) == 0 or len(omega) == 0:
         return {}
     cost = np.abs(tracks_last[:, None] - omega[None, :])
-    cost = np.where(np.isfinite(cost), cost, np.inf)
-    big = 1e300
-    rows, cols = linear_sum_assignment(np.where(cost <= max_jump, cost, big))
-    return {int(c): int(r) for r, c in zip(rows, cols, strict=True) if cost[r, c] <= max_jump}
+    ok = np.isfinite(cost) & (cost <= max_jump)
+    if not ok.any():
+        return {}
+    # a forbidden link costs more than all allowed ones together, but is of
+    # similar size, so that the allowed costs are not lost in rounding
+    big = (min(cost.shape) + 1) * cost[ok].max() + np.finfo(float).tiny
+    rows, cols = linear_sum_assignment(np.where(ok, cost, big))
+    return {int(c): int(r) for r, c in zip(rows, cols, strict=True) if ok[r, c]}
 
 
 def track_modes(signal: ArrayLike, dt: float, window: float, *, step: float | None = None,

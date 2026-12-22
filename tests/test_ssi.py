@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pytest
 from scipy.linalg import eigh
@@ -249,3 +251,40 @@ def test_random_vibration_given_force():
     assert y[0, 0] == 0 and y[1, 0] > 0
     y2, _ = random_vibration(1.0, 0.1, 4.0, 0.05, 200, force=2 * f)
     np.testing.assert_allclose(y2, 2 * y)
+
+
+def test_dict_round_trip(chain):
+    y = chain[0]
+    r = ssi(y[:20000], DT, 12, ref_channel=1).select(max_damping=0.1)
+    back = SSIResult.from_dict(json.loads(json.dumps(r.to_dict())))
+    for name in ("omega", "amplitude", "error", "mode_shape", "residue"):
+        np.testing.assert_array_equal(getattr(back, name), getattr(r, name))
+    assert back.order == r.order and back.n_channels == r.n_channels
+    w = np.linspace(0.5, 3, 20)
+    np.testing.assert_array_equal(back.psd(w), r.psd(w))
+    empty = r[:0]
+    assert SSIResult.from_dict(empty.to_dict()).n_channels == r.n_channels
+    with pytest.raises(ValueError, match="mode shapes"):
+        SSIResult.from_dict(HarmInvResult.to_dict(r))
+
+
+def test_stabilization_band_in_hz(chain):
+    y = chain[0][:20000]
+    a = ssi_stabilization(y, DT, [8, 10], omega_min=0.5, omega_max=2.0)
+    b = ssi_stabilization(y, DT, [8, 10], f_min=0.5 / (2 * np.pi), f_max=2.0 / (2 * np.pi))
+    np.testing.assert_allclose(a.results[1].omega, b.results[1].omega)
+
+
+def test_stabilization_separates_close_modes_with_one_channel():
+    wn = np.array([2.0, 2.03, 5.0])
+    for seed in range(3):
+        y, _ = random_vibration(np.eye(3), np.diag(0.004 * wn), np.diag(wn**2), 0.3, 100000,
+                                rng=seed)
+        st = ssi_stabilization(y @ [1, 1, 3.0], 0.3, range(4, 81, 2), block_rows=200)
+        m = st.modes()
+        # (a run may add a stable noise pole; none of the three may be missing)
+        found = [np.min(np.abs(m.natural_frequency - w)) for w in wn]
+        assert np.max(found) < 5e-3
+        # what is known per mode follows a selection
+        sub = m.select(omega_min=3)
+        assert len(sub.info["cluster_size"]) == len(sub.info["frequency_std"]) == 1

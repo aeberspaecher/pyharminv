@@ -27,7 +27,8 @@ from .classic import esprit
 from .core import HarmInvResult, harminv
 from .frf import frf_modes
 from .io import read_signal, read_uff58
-from .subspace import ssi
+from .multichannel import MultiHarmInvResult
+from .subspace import SSIResult, ssi
 
 __all__ = ["main"]
 
@@ -55,7 +56,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--tol", type=float, help="relative noise level (harminv, esprit, frf)")
     p.add_argument("--order", type=int, help="model order (ssi, esprit)")
     p.add_argument("--min-magnitude", type=float, default=0.0,
-                   help="drop modes with a smaller amplitude")
+                   help="drop modes whose amplitude is smaller in every channel (the "
+                        "output lists magnitude and phase in the first channel)")
     p.add_argument("--max-error", type=float, default=np.inf,
                    help="drop modes with a larger error estimate (Hz)")
     p.add_argument("--max-damping", type=float, default=np.inf,
@@ -71,11 +73,27 @@ def _parser() -> argparse.ArgumentParser:
 def _expand(patterns: list[str]) -> list[str]:
     files: list[str] = []
     for pat in patterns:
-        hits = sorted(glob.glob(pat)) if any(c in pat for c in "*?[") else [pat]
+        pattern = any(c in pat for c in "*?[") and not Path(pat).exists()
+        hits = sorted(glob.glob(pat)) if pattern else [pat]
         if not hits:
             raise FileNotFoundError(f"no file matches {pat!r}")
         files += hits
     return files
+
+
+def _note_refine(path: str, args: argparse.Namespace, method: str) -> None:
+    if args.refine:
+        print(f"pyharminv: {path}: --refine does not apply to {method} and is ignored",
+              file=sys.stderr)
+
+
+def _peak_magnitude(r: HarmInvResult) -> np.ndarray:
+    """Largest amplitude of each mode over the channels."""
+    if isinstance(r, MultiHarmInvResult):
+        return np.max(np.abs(r.amplitudes), axis=1, initial=0.0)
+    if isinstance(r, SSIResult):
+        return np.max(np.abs(np.einsum("kaa->ka", r.residue)), axis=1, initial=0.0)
+    return np.abs(r.amplitude)
 
 
 def _fit_file(path: str, args: argparse.Namespace) -> HarmInvResult:
@@ -84,13 +102,18 @@ def _fit_file(path: str, args: argparse.Namespace) -> HarmInvResult:
     method = args.method
     if ext in (".uff", ".unv") and method in ("auto", "frf"):
         frfs = [r for r in read_uff58(path) if r.function_type == 4]
+        if args.columns is not None:
+            frfs = [frfs[c] for c in args.columns] if frfs else frfs
         if frfs:
+            x = frfs[0].x
+            if any(len(r.x) != len(x) or not np.allclose(r.x, x) for r in frfs):
+                raise ValueError("the FRFs have different frequency axes; select those "
+                                 "with a common axis with --columns")
             H = np.column_stack([r.data for r in frfs])
-            if args.columns is not None:
-                H = H[:, args.columns]
             H = H[:, 0] if H.shape[1] == 1 else H
             kw = {} if args.tol is None else {"tol": args.tol}
-            return frf_modes(H, frfs[0].x, frequency_unit="Hz", **band, **kw)
+            _note_refine(path, args, "frf")
+            return frf_modes(H, x, frequency_unit="Hz", **band, **kw)
         if method == "frf":
             raise ValueError("no FRF records (dataset 58, function type 4) in the file")
     if method == "frf":
@@ -103,6 +126,7 @@ def _fit_file(path: str, args: argparse.Namespace) -> HarmInvResult:
         kw = {} if args.tol is None else {"tol": args.tol}
         r = esprit(data, dt, args.order, **band, **kw)
     else:
+        _note_refine(path, args, "ssi")
         r = ssi(data, dt, args.order, **band)
     if args.refine and method != "ssi" and len(r):
         r = r.refine(data, dt)
@@ -110,7 +134,7 @@ def _fit_file(path: str, args: argparse.Namespace) -> HarmInvResult:
 
 
 def _rows(path: str, r: HarmInvResult, args: argparse.Namespace) -> list[dict[str, Any]]:
-    keep = ((np.abs(r.amplitude) >= args.min_magnitude)
+    keep = ((_peak_magnitude(r) >= args.min_magnitude)
             & ~(r.error / (2 * np.pi) > args.max_error)
             & ~(r.damping_ratio > args.max_damping))
     tab = r.table("Hz")

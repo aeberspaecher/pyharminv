@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from pyharminv import harminv, synthetic_signal
+from pyharminv import HarmInvWarning, harminv, synthetic_signal
 from pyharminv.multichannel import MultiHarmInvResult
 
 DT = 0.25
@@ -114,3 +114,23 @@ def test_invalid_input():
         harminv(y, DT, ref_channel=3)
     with pytest.raises(ValueError):
         harminv(y[None], DT)
+
+
+def test_warnings_look_at_all_channels():
+    clean = signals()
+    shifted = clean.copy()
+    shifted[:, 1] += 2.0                    # not the reference channel
+    with pytest.warns(HarmInvWarning, match="offset"):
+        harminv(shifted, DT)
+    grow = np.exp(0.002 * T) * np.cos(1.0 * T)
+    with pytest.warns(HarmInvWarning, match="growing") as rec:
+        harminv(np.column_stack([clean[:, 0], grow]), DT)
+    assert rec[0].filename == __file__      # points to the caller
+
+
+def test_error_bars_follow_a_selection():
+    y = signals(noise=0.02, rng=1)
+    f = harminv(y, DT, tol=2e-2, omega_min=0.1, omega_max=3).select(min_magnitude=0.1).refine(y, DT)
+    sub = f.select(omega_min=1.0)
+    assert len(sub) == 2
+    np.testing.assert_array_equal(sub.table()["frequency_std"], f.table()["frequency_std"][1:])

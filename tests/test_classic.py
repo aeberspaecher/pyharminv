@@ -1,7 +1,9 @@
+import re
+
 import numpy as np
 import pytest
 
-from pyharminv import MultiHarmInvResult, era, esprit, harminv, synthetic_signal
+from pyharminv import HarmInvWarning, MultiHarmInvResult, era, esprit, harminv, synthetic_signal
 
 DT = 0.1
 T = DT * np.arange(400)
@@ -88,3 +90,47 @@ def test_invalid_input():
         era(x, -DT)
     with pytest.raises(ValueError):
         esprit(np.column_stack([x, np.zeros_like(x)]), DT)
+
+
+@pytest.mark.parametrize("variant", ["tls", "ls"])
+def test_esprit_default_tol_with_noise(variant):
+    x = synthetic_signal(T, OMEGA, AMP, real=True, noise=0.01, rng=0)
+    with pytest.warns(HarmInvWarning, match="below the noise level") as rec:
+        esprit(x, DT, variant=variant)
+    # the suggested value works
+    tol = float(re.search(r"suggest about ([0-9.e-]+)", str(rec[0].message)).group(1))
+    r = esprit(x, DT, variant=variant, tol=tol)
+    assert len(r) <= 6
+    np.testing.assert_allclose(match(r.omega), OMEGA, atol=0.03)
+
+
+def test_esprit_order_limit():
+    x = synthetic_signal(T, OMEGA, AMP, real=True)
+    with pytest.raises(ValueError, match="L // 2"):
+        esprit(x, DT, order=12, L=20)
+    assert len(esprit(x, DT, order=10, L=20)) >= 3
+    with pytest.raises(ValueError, match="L >= 2"):
+        esprit(x, DT, order=1, L=1)
+
+
+def test_era_uses_the_whole_record():
+    dt = 0.01
+    t = dt * np.arange(6000)
+    om = 2 * np.pi * np.array([3 - 0.015j, 3.2 - 0.016j, 11 - 0.05j])
+    x = synthetic_signal(t, om, [1, 0.8, 0.5], real=True)
+    errs = []
+    for seed in range(3):
+        xn = x + 0.05 * np.random.default_rng(seed).standard_normal(len(t))
+        errs.append(np.abs(match(era(xn, dt, order=6).omega, om) - om))
+    # with the first 300 samples only the close lines were off by 0.04
+    assert np.sqrt(np.mean(np.square(errs), axis=0))[:2].max() < 0.01
+
+
+def test_era_compression_in_chunks(monkeypatch):
+    from pyharminv import classic
+
+    Y = np.random.default_rng(0).standard_normal((200, 2, 3))
+    H = np.block([[Y[i + j] for j in range(190)] for i in range(11)])
+    for size in (20000, 60):
+        L = classic._compressed_hankel(Y, 10, max_columns=size)
+        np.testing.assert_allclose(L @ L.T, H @ H.T, atol=1e-10)

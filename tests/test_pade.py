@@ -85,3 +85,9 @@ def test_object_array_of_large_integers():
     assert big.dtype == object
     r = padeapprox(1 / big, 2, 2)
     np.testing.assert_allclose(r.a, padeapprox(c, 2, 2).a)
+
+
+def test_finite_difference_residues():
+    a = padeapprox(np.exp, 2, 2)
+    b = padeapprox(np.exp, 2, 2, residues="finite-difference")
+    np.testing.assert_allclose(np.sort_complex(a.residues), np.sort_complex(b.residues), rtol=1e-2)

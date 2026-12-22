@@ -59,7 +59,7 @@ __all__ = ["FIRFilter", "bandpass", "detrend", "highpass", "lowpass", "remove_me
 
 # --- offsets and drifts --------------------------------------------------------
 
-def remove_mean(x: ArrayLike, axis: int = -1) -> np.ndarray:
+def remove_mean(x: ArrayLike, axis: int = 0) -> np.ndarray:
     """Subtract the mean value.
 
     Parameters
@@ -67,7 +67,8 @@ def remove_mean(x: ArrayLike, axis: int = -1) -> np.ndarray:
     x : array_like
         Real or complex samples.
     axis : int, optional
-        Axis along which the mean is taken.
+        Time axis, along which the mean is taken; the first by default, as
+        for signals of shape ``(N, n_channels)`` everywhere in pyharminv.
 
     Returns
     -------
@@ -85,7 +86,7 @@ def remove_mean(x: ArrayLike, axis: int = -1) -> np.ndarray:
     return x - x.mean(axis=axis, keepdims=True)
 
 
-def detrend(x: ArrayLike, order: int = 1, *, axis: int = -1, return_trend: bool = False
+def detrend(x: ArrayLike, order: int = 1, *, axis: int = 0, return_trend: bool = False
            ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
     """Subtract a least-squares polynomial fit.
 
@@ -97,7 +98,8 @@ def detrend(x: ArrayLike, order: int = 1, *, axis: int = -1, return_trend: bool 
         Degree of the polynomial: ``0`` removes the mean, ``1`` (default) a
         linear trend, higher orders slow drifts.
     axis : int, optional
-        Time axis.
+        Time axis; the first by default, as for signals of shape
+        ``(N, n_channels)`` everywhere in pyharminv.
     return_trend : bool, optional
         Also return the subtracted polynomial.
 
@@ -188,7 +190,8 @@ class FIRFilter:
         Parameters
         ----------
         x : array_like
-            Real or complex samples ``x(t0 + n dt)``, ``n = 0, ..., N-1``.
+            Real or complex samples ``x(t0 + n dt)``, ``n = 0, ..., N-1``,
+            shape ``(N,)``, or ``(N, n_channels)`` for several channels.
         t0 : float, optional
             Time of the first input sample.
 
@@ -203,14 +206,18 @@ class FIRFilter:
             :func:`~pyharminv.harminv` so that the amplitudes refer to it.
         """
         x = np.asarray(x)
-        if x.ndim != 1:
-            raise ValueError("signal must be one-dimensional")
+        if x.ndim not in (1, 2):
+            raise ValueError("signal must have shape (N,) or (N, n_channels)")
         if len(x) < len(self.taps) + 3:
             raise ValueError(
                 f"signal of {len(x)} samples too short for a filter of length "
                 f"{len(self.taps)}; use a wider transition band")
         # y[n] = sum_m h[m] x[n + m]
-        y = np.convolve(x, self.taps[::-1], mode="valid")
+        h = self.taps[::-1]
+        if x.ndim == 2:
+            y = np.stack([np.convolve(c, h, mode="valid") for c in x.T], axis=1)
+        else:
+            y = np.convolve(x, h, mode="valid")
         return y, t0 + self.delay
 
     def response(self, omega: ArrayLike) -> np.ndarray:
@@ -237,7 +244,8 @@ class FIRFilter:
         -------
         HarmInvResult
             The same modes with amplitudes divided by ``H(omega)``: the
-            amplitudes of the unfiltered signal, referred to ``result.t0``.
+            amplitudes of the unfiltered signal, referred to ``result.t0``,
+            for all channels of a result with several.
             Modes in the stop band get large, unreliable amplitudes; discard
             them with :meth:`~pyharminv.HarmInvResult.select` by frequency.
 
@@ -247,9 +255,17 @@ class FIRFilter:
         corrected amplitudes are half those of the real-signal convention,
         because only the positive-frequency half of each cosine passes.
         """
+        from .multichannel import MultiHarmInvResult
+
         H = self.response(result.omega)
-        return replace(result, amplitude=result.amplitude / H,
-                       info=dict(result.info))
+        info = dict(result.info)
+        for key in ("amplitude_std", "magnitude_std"):
+            if key in info:
+                info[key] = info[key] / np.abs(H)
+        changes = {"amplitude": result.amplitude / H, "info": info}
+        if isinstance(result, MultiHarmInvResult):
+            changes["amplitudes"] = result.amplitudes / H[:, None]
+        return replace(result, **changes)
 
     def __repr__(self):
         return f"FIRFilter(length={len(self.taps)}, dt={self.dt:g})"
