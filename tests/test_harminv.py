@@ -173,6 +173,16 @@ def test_frequency_range():
     assert abs(r.omega[0] - omega[1]) < 1e-8
 
 
+@pytest.mark.parametrize("method", ["fdm", "pade"])
+def test_frequency_range_without_modes(method):
+    # nothing left in the band used to crash the growing-mode check
+    dt = 0.1
+    t = dt * np.arange(400)
+    x = synthetic_signal(t, np.array([5.0 - 0.05j]), [1], real=True)
+    r = harminv(x, dt, omega_min=10, omega_max=12, method=method)
+    assert len(r) == 0
+
+
 def test_window_options_agree():
     omega, amp = random_modes(10, 1, 20, q_min=50, q_max=300, min_spacing=0.5,
                               rng=4)
