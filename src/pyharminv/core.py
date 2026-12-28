@@ -1055,7 +1055,10 @@ def harminv(signal: ArrayLike, dt: float, *, omega_min: float | None = None,
 
 def _relative_magnitude(amp):
     """``abs(amp)`` relative to the strongest mode; the largest over the channels."""
-    mag = np.abs(amp).reshape(len(amp), -1)
+    mag = np.abs(amp)
+    if mag.ndim == 1:
+        # reshape(len(amp), -1) fails when no modes are left
+        mag = mag[:, np.newaxis]
     top = mag.max(axis=0, initial=0.0)
     return np.max(mag / np.where(top > 0, top, 1.0), axis=1, initial=0.0)
 
