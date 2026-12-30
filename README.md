@@ -47,7 +47,8 @@ widths and amplitudes from short signals.
   array): mode shapes and a joint maximum likelihood fit.
 * **Classic methods** for comparison: ESPRIT and the eigensystem realization
   algorithm (`esprit`, `era`), and **FRF fitting** with the AAA rational
-  approximation (`frf_modes`, `aaa`).
+  approximation (`frf_modes`, `aaa`; `poles_on_line` and `frf_modes(window=...)`
+  for long FRFs with many modes).
 * **Mode tracking** over sliding windows (`track_modes`) for drifting
   frequencies.
 * **Files and batch runs:** WAV and universal file format 58 readers

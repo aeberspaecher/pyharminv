@@ -58,7 +58,7 @@ from .core import (
 )
 from .multichannel import MultiHarmInvResult
 
-__all__ = ["AAAResult", "aaa", "frf_modes"]
+__all__ = ["AAAResult", "aaa", "frf_modes", "poles_on_line"]
 
 
 @dataclass
@@ -204,6 +204,89 @@ def aaa(z: ArrayLike, F: ArrayLike, *, tol: float = 1e-13, max_degree: int = 100
     return AAAResult(z[idx], F[idx], w, np.array(errors))
 
 
+def poles_on_line(z: ArrayLike, F: ArrayLike, width: float, *, margin: float | None = None,
+                  x_range: tuple[float, float] | None = None, tol: float = 1e-13,
+                  max_degree: int = 100) -> np.ndarray:
+    """Poles of sampled functions along a line, from AAA fits on windows.
+
+    The range of ``Re z`` is cut into intervals of ``width``. For each
+    interval, :func:`aaa` is fitted to the samples within ``margin`` on
+    either side of it, and only the poles whose real part falls inside the
+    interval are kept. Each fit then sees only the poles near it, so its
+    degree stays small: for long records with many poles this is much
+    faster than one global fit (whose cost grows with the cube of the
+    degree), while a pole near the edge of a window, which a fit places
+    poorly, is taken from the neighbouring window instead.
+
+    This is the windowed search for zeros of determinants and resonances
+    from samples on or below the real axis (sample ``1/f``, on the line
+    ``Im z = -shift`` for poles deeper than their spacing). For noisy data
+    it brings no gain: then the noise, not the degree, limits the fit.
+
+    Parameters
+    ----------
+    z : array_like
+        Sample points on a line parallel to the real axis, shape ``(M,)``,
+        distinct.
+    F : array_like
+        Values, shape ``(M,)`` or ``(M, n_functions)`` (common poles).
+    width : float
+        Length of the intervals in ``Re z``; a few times the spacing of
+        the poles, so that each window holds of the order of ten.
+    margin : float, optional
+        Samples taken on either side of an interval; default ``width``.
+        It should exceed the distance of the poles from the line.
+    x_range : (float, float), optional
+        Range of ``Re`` of the returned poles; default that of ``z``.
+    tol : float, optional
+        Relative rms accuracy of the fits, relative to the largest
+        ``abs(F)`` over all samples (not per window); for measured data the
+        relative noise level.
+    max_degree : int, optional
+        Largest degree of each fit.
+
+    Returns
+    -------
+    numpy.ndarray
+        The poles, sorted by real part. Spurious poles (Froissart doublets,
+        or poles that only approximate a background) are included as with
+        :func:`aaa`.
+    """
+    z = np.asarray(z, complex).ravel()
+    F = np.asarray(F, complex)
+    F = F.reshape(len(z), -1) if F.ndim == 1 else F
+    if F.ndim != 2 or F.shape[0] != len(z):
+        raise ValueError("F must have shape (len(z),) or (len(z), n_functions)")
+    if not width > 0:
+        raise ValueError("width must be positive")
+    margin = float(width) if margin is None else float(margin)
+    if margin < 0:
+        raise ValueError("margin must not be negative")
+    x = z.real
+    a, b = (float(x.min()), float(x.max())) if x_range is None else map(float, x_range)
+    if not b > a:
+        raise ValueError("x_range must be an increasing pair")
+    n = max(1, int(np.ceil((b - a) / width)))
+    edges = np.linspace(a, b, n + 1)
+    scale = float(np.max(np.abs(F))) or 1.0
+    found = []
+    for i in range(n):
+        lo, hi = edges[i], edges[i + 1]
+        sel = (x >= lo - margin) & (x <= hi + margin)
+        if np.count_nonzero(sel) < 4:
+            continue
+        zs, Fs = z[sel], F[sel]
+        c = 0.5 * (zs.real.min() + zs.real.max()) + 1j * zs.imag.mean()
+        s = float(np.max(np.abs(zs - c))) or 1.0
+        local = float(np.max(np.abs(Fs))) or 1.0
+        fit = aaa((zs - c) / s, Fs, tol=tol * scale / local, max_degree=max_degree)
+        p = fit.poles() * s + c
+        inside = (p.real >= lo) & ((p.real < hi) | ((i == n - 1) & (p.real <= hi)))
+        found.append(p[inside])
+    p = np.concatenate(found) if found else np.zeros(0, complex)
+    return p[np.argsort(p.real)]
+
+
 def _residues_lsq(w, H, poles):
     """Fit ``H(w) ~ c + sum_k r_k / (w - p_k)`` by linear least squares.
 
@@ -224,7 +307,7 @@ def frf_modes(frf: ArrayLike, freq: ArrayLike, *,
               omega_min: float | None = None, omega_max: float | None = None,
               f_min: float | None = None, f_max: float | None = None,
               allow_growing: bool = False, min_magnitude: float = 0.0,
-              ref_channel: int = 0) -> HarmInvResult:
+              ref_channel: int = 0, window: float | None = None) -> HarmInvResult:
     """Modes from one or several frequency response functions.
 
     Fits a rational function to the FRF samples with :func:`aaa` and
@@ -267,12 +350,23 @@ def frf_modes(frf: ArrayLike, freq: ArrayLike, *,
         returned mode.
     ref_channel : int, optional
         Reference channel for several FRFs.
+    window : float, optional
+        For long FRFs with many modes: find the poles with
+        :func:`poles_on_line` on intervals of this width (in the unit of
+        ``freq``), a few times the mode spacing, instead of one global fit;
+        ``max_degree`` then applies to each window. Much faster when the
+        global fit would need a degree of more than about a hundred and the
+        noise is low; the residues and the constant are still fitted to the
+        whole FRF. Each window stops as soon as it reaches ``tol``, so the
+        modes are as accurate as ``tol`` asks and no more: lower it for
+        noise-free data.
 
     Returns
     -------
     HarmInvResult or MultiHarmInvResult
         ``error`` is the distance of each pole to the closest pole of a
         second fit to every other sample. ``info`` holds the ``aaa`` result
+        (None with ``window``)
         (in the frequency variable ``w / info["frequency_scale"]``) and the
         relative ``rms_residual`` of the fit, and ``direct``, the fitted
         constant of each FRF (in the ``sign=-1`` convention for a real
@@ -321,18 +415,39 @@ def frf_modes(frf: ArrayLike, freq: ArrayLike, *,
     hi = hi_d if omega_max is None else float(omega_max)
 
     scale = float(np.max(np.abs(w_all)))            # well-conditioned support points
-    fit = aaa(w_all / scale, H_all, tol=tol, max_degree=max_degree)
-    poles = fit.poles() * scale
-    if fit.errors[-1] > tol and fit.degree >= max_degree:
-        _warn(f"the AAA fit reached max_degree={max_degree} with a relative error of "
-              f"{fit.errors[-1]:.2g} > tol={tol:g}; for noisy data set tol to the relative "
-              "noise level")
-    half = aaa(w_all[::2] / scale, H_all[::2], tol=tol, max_degree=max_degree).poles() * scale
-    resid, direct, model = _residues_lsq(w_all, H_all, poles)
     power = np.mean(np.abs(H_all) ** 2) or 1.0
+    if window is None:
+        fit = aaa(w_all / scale, H_all, tol=tol, max_degree=max_degree)
+        poles = fit.poles() * scale
+        if fit.errors[-1] > tol and fit.degree >= max_degree:
+            _warn(f"the AAA fit reached max_degree={max_degree} with a relative error of "
+                  f"{fit.errors[-1]:.2g} > tol={tol:g}; for noisy data set tol to the "
+                  "relative noise level")
+        half = aaa(w_all[::2] / scale, H_all[::2], tol=tol, max_degree=max_degree).poles() * scale
+        rms_aaa = np.sqrt(np.mean(np.abs(H_all - fit(w_all / scale)) ** 2) / power)
+        degree = fit.degree
+    else:
+        width = float(window) / _unit_scale(frequency_unit)
+        if not width > 0:
+            raise ValueError("window must be positive")
+        # poles at -omega_k for omega_k in the data band (and in the band
+        # mirrored to negative frequencies for a real response)
+        rng = ((-float(np.max(w_fit)), -float(np.min(w_fit[w_fit > 0]))) if real
+               else (float(np.min(w_all)), float(np.max(w_all))))
+        kw = dict(margin=width, x_range=rng, tol=tol, max_degree=max_degree)
+        poles = poles_on_line(w_all, H_all, width, **kw)
+        half = poles_on_line(w_all[::2], H_all[::2], width, **kw)
+        if real:  # the mirror poles conj(omega_k) at positive frequencies
+            poles = np.concatenate([poles, -np.conj(poles)])
+            half = np.concatenate([half, -np.conj(half)])
+        fit, rms_aaa, degree = None, 0.0, None
+    resid, direct, model = _residues_lsq(w_all, H_all, poles)
     rms = np.sqrt(np.mean(np.abs(H_all - model) ** 2) / power)
-    rms_aaa = np.sqrt(np.mean(np.abs(H_all - fit(w_all / scale)) ** 2) / power)
-    if rms > 0.01 and rms > 10 * rms_aaa:
+    if window is not None and rms > max(10 * tol, 0.01):
+        _warn(f"poles and a constant leave a relative residual of {rms:.2g}: the windows "
+              "may be too short for the line widths, or the FRF may contain a term that "
+              "grows with frequency")
+    if window is None and rms > 0.01 and rms > 10 * rms_aaa:
         _warn(f"poles and a constant leave a relative residual of {rms:.2g}, the rational "
               f"fit only {rms_aaa:.2g}: the frequencies are reliable, the amplitudes are "
               "not. The FRF may contain a term that grows with frequency.")
@@ -360,7 +475,7 @@ def frf_modes(frf: ArrayLike, freq: ArrayLike, *,
     omega, d, err = omega[srt], d[srt], err[srt]
     info = {"method": "aaa", "aaa": fit, "frequency_scale": scale,
             "rms_residual": float(rms), "direct": direct.real if real else direct,
-            "degree": fit.degree}
+            "degree": degree, "window": window}
     res = MultiHarmInvResult(omega, d[:, ref_channel], err, real, 0.0, info,
                              amplitudes=d, ref_channel=ref_channel)
     if one_channel:

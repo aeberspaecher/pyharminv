@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+Added:
+
+* `poles_on_line`: poles of sampled functions from AAA fits on overlapping
+  windows along a line, keeping each window's poles in its middle part. For
+  long records with many poles it is much faster than one global fit, and it
+  finds zeros of analytic functions (as poles of `1/f`) from samples on or
+  below the real axis. Adapted from the resonance search of splitoperator.
+* `frf_modes(..., window=...)` uses it for long FRFs: on noise-free data the
+  same modes as the global fit, for 120 modes in about a second instead of
+  a minute and a half. No gain on noisy data.
+
 Changed defaults and results:
 
 * `remove_mean` and `detrend` work along the first axis by default, the time
