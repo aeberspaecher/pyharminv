@@ -45,6 +45,8 @@ Frequency response functions
 
 .. autofunction:: aaa
 
+.. autofunction:: poles_on_line
+
 .. autoclass:: AAAResult
    :members:
 

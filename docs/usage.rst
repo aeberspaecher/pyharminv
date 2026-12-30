@@ -365,6 +365,25 @@ sampled data is periodic in frequency; fit it well below the Nyquist
 frequency. :func:`~pyharminv.aaa` is also available on its own for
 rational approximation of any sampled function.
 
+For long FRFs with many modes (more than about a hundred in the band, as
+from a finite element model or a broadband transmission spectrum), pass
+``window``, a few times the mode spacing in the unit of ``freq``::
+
+    r = frf_modes(H, f, frequency_unit="Hz", window=50.0, tol=1e-10)
+
+The poles then come from AAA fits on overlapping windows
+(:func:`~pyharminv.poles_on_line`), each with only the modes near it, and the
+residues from one least squares fit to the whole FRF. On noise-free data this
+gives the same modes as the global fit, for 120 modes in about a second
+instead of a minute and a half; on noisy data it gives no gain, since there
+the noise, not the degree, limits the fit. Each window stops at ``tol``, so
+lower ``tol`` for noise-free data.
+
+:func:`~pyharminv.poles_on_line` also finds zeros of an analytic function
+from samples on a line, as poles of ``1/f``: sample on ``Im z = -shift`` to
+reach zeros deeper below the real axis than their spacing, as for the
+resonances of open billiards and dielectric cavities.
+
 Following modes over time
 -------------------------
 

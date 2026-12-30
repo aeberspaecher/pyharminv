@@ -1,7 +1,15 @@
 import numpy as np
 import pytest
 
-from pyharminv import AAAResult, HarmInvResult, HarmInvWarning, MultiHarmInvResult, aaa, frf_modes
+from pyharminv import (
+    AAAResult,
+    HarmInvResult,
+    HarmInvWarning,
+    MultiHarmInvResult,
+    aaa,
+    frf_modes,
+    poles_on_line,
+)
 
 OMEGA = np.array([1.0 - 0.01j, 1.5 - 0.02j, 2.3 - 0.05j])
 AMP = np.array([1.0, 0.5j, 0.3])          # of h(t) = Re sum a exp(-1j omega t)
@@ -148,3 +156,65 @@ def test_frf_warns_about_discarded_growing_lines():
     # an undamped line is not growing
     r = frf_modes(frf(W, one, om.real), W)
     np.testing.assert_allclose(r.omega, om.real, atol=1e-9)
+
+
+def many_modes(n, rng):
+    om = np.sort(rng.uniform(1, 50, n))
+    omega = om - 1j * om / (2 * rng.uniform(50, 300, n))
+    amp = rng.normal(size=n) + 1j * rng.normal(size=n)
+    return omega, amp
+
+
+def test_poles_on_line_matches_global_fit():
+    rng = np.random.default_rng(3)
+    omega, amp = many_modes(30, rng)
+    w = np.linspace(0.5, 51, 3000)
+    H = frf(w, amp, omega)
+    # poles of H at -omega and conj(omega); search the positive ones
+    p = poles_on_line(w, H, 6.0)
+    expect = np.conj(omega)
+    assert len(p) == len(expect)
+    assert np.max(np.abs(np.sort_complex(p) - np.sort_complex(expect))) < 1e-8
+    # several functions with common poles, and a restricted range
+    p2 = poles_on_line(w, np.stack([H, 2 * H + 1], axis=1), 6.0, x_range=(10, 20))
+    inside = expect[(expect.real >= 10) & (expect.real < 20)]
+    assert np.max(np.abs(np.sort_complex(p2) - np.sort_complex(inside))) < 1e-8
+
+
+def test_poles_on_line_below_the_axis():
+    # zeros of f(z) = prod (z - z_k) found as poles of 1/f on Im z = -0.05
+    zk = np.arange(1, 20) + 0.3 - 0.08j
+    x = np.linspace(0, 21, 2000) - 0.05j
+    f = np.prod(x[:, None] - zk[None, :], axis=1)
+    p = poles_on_line(x, 1 / f, 3.0, x_range=(0.5, 20.5))
+    assert len(p) == len(zk)
+    assert np.max(np.abs(p - zk)) < 1e-8
+
+
+def test_poles_on_line_bad_input():
+    with pytest.raises(ValueError):
+        poles_on_line([0, 1, 2], [1, 2, 3], 0.0)
+    with pytest.raises(ValueError):
+        poles_on_line([0, 1, 2], np.ones((2, 2)), 1.0)
+    with pytest.raises(ValueError):
+        poles_on_line([0, 1, 2], [1, 2, 3], 1.0, x_range=(2, 1))
+
+
+def test_frf_window_agrees_with_global_fit():
+    rng = np.random.default_rng(4)
+    omega, amp = many_modes(25, rng)
+    w = np.linspace(0.5, 51, 3000)
+    H = frf(w, amp, omega)
+    g = frf_modes(H, w)
+    r = frf_modes(H, w, window=8.0, tol=1e-11)
+    assert len(r) == len(g) == len(omega)
+    assert np.max(np.abs(r.omega - omega)) < 1e-8
+    assert np.max(np.abs(r.amplitude - amp)) < 1e-6
+    assert r.info["window"] == 8.0 and r.info["aaa"] is None
+    assert np.all(r.error < 1e-6)
+    # in Hz, with several channels
+    rh = frf_modes(np.stack([H, 3 * H], axis=1), w / (2 * np.pi), frequency_unit="Hz",
+                   window=8.0 / (2 * np.pi), tol=1e-11)
+    assert np.max(np.abs(rh.omega - omega)) < 1e-8
+    with pytest.raises(ValueError):
+        frf_modes(H, w, window=-1.0)
